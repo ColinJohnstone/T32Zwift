@@ -91,6 +91,7 @@ hardware, so the app has a **Demo data** mode.
 | Validation needed | FR970 pairs ANT+ SDM (very likely; standard Garmin feature) | FR970 pairs a BLE RSC sensor | same as A/B | same as the watch app PoC |
 
 Notes:
+- **B is implemented (Mac app v0.3.0, `FootPodBridge`)**: RSC service 0x1814 named "T3 Footpod", sending speed (1/256 m/s) and total distance (0.1 m) on each real treadmill update, with cadence 0. Incline could be added later through a Connect IQ data field.
 - A, B and C make the **native Indoor Run** record correct speed and distance, which v1 deliberately leaves out of scope. B costs nothing to try once the Mac app has an RSC emulator. That is a small addition: the Mac app already runs as a BLE peripheral for "T3 SIM".
 - D is the most attractive follow-up to the watch app: one codebase, data on screen during a normal Indoor Run, no extra hardware.
 - Foot-pod emulation reports speed and distance only; incline is lost in A, B and C.

@@ -6,7 +6,7 @@ import T3Core
 import UniformTypeIdentifiers
 
 enum AppInfo {
-    static let version = "0.2.0"
+    static let version = "0.3.0"
 }
 
 enum SettingsKey {
@@ -33,6 +33,8 @@ final class AppModel: ObservableObject {
 
     let bluetooth = BluetoothManager()
     let peripheralSimulator = SimulatedTreadmillPeripheral()
+    /// Re-broadcasts treadmill speed/distance as a Bluetooth foot pod for the watch.
+    let footPod = FootPodBridge()
 
     private var engine = MetricsEngine()
     private var recorder = DiagnosticRecorder()
@@ -58,6 +60,7 @@ final class AppModel: ObservableObject {
         bluetooth.onDiagnostic = { [weak self] kind, characteristic, bytes, message in
             self?.record(kind, characteristic: characteristic, bytes: bytes, message: message)
         }
+        footPod.onDiagnostic = { [weak self] message in self?.record(.info, message: message) }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refresh() }
         record(.info, message: "T3 Garmin Bridge \(AppInfo.version) started (read-only mode)")
     }
@@ -83,6 +86,17 @@ final class AppModel: ObservableObject {
 
     func disconnect() {
         bluetooth.disconnect()
+    }
+
+    // MARK: Foot pod bridge
+
+    func startFootPod() {
+        peripheralSimulator.stop() // only one simulated peripheral at a time
+        footPod.start()
+    }
+
+    func stopFootPod() {
+        footPod.stop()
     }
 
     func forgetRememberedDevice() {
@@ -145,6 +159,10 @@ final class AppModel: ObservableObject {
             }
         }
         refresh()
+        // Forward live (non-stale) data only.
+        if footPod.isRunning, !metrics.isStale, let speed = metrics.instantaneousSpeedKmh?.value {
+            footPod.publish(speedKmh: speed, totalDistanceMeters: metrics.totalDistanceMeters?.value)
+        }
     }
 
     func record(_ kind: DiagnosticEvent.Kind, characteristic: String? = nil, bytes: [UInt8]? = nil, message: String? = nil) {

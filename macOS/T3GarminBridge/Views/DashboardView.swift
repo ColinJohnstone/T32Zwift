@@ -5,6 +5,7 @@ import T3Core
 struct DashboardView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var bluetooth: BluetoothManager
+    @EnvironmentObject private var footPod: FootPodBridge
     @AppStorage(SettingsKey.speedUnit) private var speedUnit: SpeedUnit = .kmh
     @AppStorage(SettingsKey.distanceUnit) private var distanceUnit: DistanceUnit = .kilometers
 
@@ -14,6 +15,7 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                footPodCard
                 if model.simulatorRunning || model.usedSimulator {
                     simulatedBanner
                 }
@@ -73,6 +75,29 @@ struct DashboardView: View {
                 Button("Disconnect") { model.disconnect() }
             }
         }
+    }
+
+    private var footPodCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "figure.run")
+                .font(.title2)
+                .foregroundStyle(footPod.subscriberCount > 0 ? Color.green : Color.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Send to Garmin as a foot pod").font(.headline)
+                Text(footPod.isRunning ? footPod.status
+                     : "Pair “\(footPod.localName)” on the watch (Sensors → Add New → Foot Pod). Speed and distance only; no incline.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("Foot pod", isOn: Binding(
+                get: { footPod.isRunning },
+                set: { $0 ? model.startFootPod() : model.stopFootPod() }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+        }
+        .padding(12)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var isFailed: Bool {

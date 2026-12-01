@@ -203,6 +203,28 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(out.map(\.id), [0, 1, 2, 3])
     }
 
+    func testFootPodRSCMeasurementEncoding() throws {
+        // 10 km/h = 2.7778 m/s = 711.1/256 -> 711; 1234.5 m -> 12345 dm; >= 8 km/h so "running".
+        let b = RunningSpeedCadence.encodeMeasurement(speedKmh: 10, totalDistanceMeters: 1234.56)
+        XCTAssertEqual(Hex.encode(b), "06C702003930" + "0000")
+        let d = try RunningSpeedCadence.decodeMeasurement(b)
+        XCTAssertEqual(d.speedKmh, 10, accuracy: 0.01)
+        XCTAssertEqual(d.totalDistanceMeters!, 1234.5, accuracy: 1e-9)
+        XCTAssertEqual(d.cadence, 0)
+        XCTAssertTrue(d.running)
+        XCTAssertFalse(try RunningSpeedCadence.decodeMeasurement(RunningSpeedCadence.encodeMeasurement(speedKmh: 5, totalDistanceMeters: nil)).running)
+
+        // Running flag at >= 8 km/h; no distance field when unknown.
+        let r = RunningSpeedCadence.encodeMeasurement(speedKmh: 12, totalDistanceMeters: nil)
+        XCTAssertEqual(r.count, 4)
+        XCTAssertEqual(r[0], 0x04)
+        XCTAssertEqual(try RunningSpeedCadence.decodeMeasurement(r).speedKmh, 12, accuracy: 0.01)
+
+        // Negative / absurd inputs are clamped, never wrap.
+        XCTAssertEqual(Array(RunningSpeedCadence.encodeMeasurement(speedKmh: -5, totalDistanceMeters: -1)[1...2]), [0, 0])
+        XCTAssertEqual(RunningSpeedCadence.featureValue, [0x06, 0x00])
+    }
+
     func testCSVQuoting() {
         let events = [DiagnosticEvent(id: 7, timestamp: .t0, kind: .error, characteristic: "2ACD", hex: "00",
                                       message: "bad, \"quoted\"", decoded: nil)]

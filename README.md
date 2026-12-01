@@ -20,6 +20,7 @@ discovery, diagnostics and protocol testing.
 | Garmin Connect IQ app (proof of concept + dashboard) | ✅ written, ⏳ **not yet compiled** | needs Connect IQ SDK on your Mac |
 | T3 actually speaks FTMS | ✅ **confirmed** (capture 2026-11-30) | 270 real packets decoded, 0 errors; speed matched the console |
 | FR970 pairs the T3 natively | ❌ no | FR970 sensor search does not list it, so the Connect IQ app is needed |
+| **Mac → Garmin foot pod bridge** (no watch app) | ✅ built (v0.3.0), ⏳ **needs pairing test** | Garmin's Treadmill activity records pace and distance; no incline; Mac must be on |
 | Forerunner 970 can connect to the T3 directly | ❓ **next test** | watch app v0.2.0 handles the T3's advertising and 31-byte packets |
 
 First hardware result (2026-11-30): the T3 is a standard FTMS treadmill, and the Mac

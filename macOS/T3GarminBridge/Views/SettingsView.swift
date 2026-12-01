@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var bluetooth: BluetoothManager
     @EnvironmentObject private var peripheral: SimulatedTreadmillPeripheral
+    @EnvironmentObject private var footPod: FootPodBridge
     @AppStorage(SettingsKey.speedUnit) private var speedUnit: SpeedUnit = .kmh
     @AppStorage(SettingsKey.distanceUnit) private var distanceUnit: DistanceUnit = .kilometers
     @AppStorage(SettingsKey.autoReconnect) private var autoReconnect = true
@@ -62,6 +63,8 @@ struct SettingsView: View {
                     Button("Stop simulated treadmill") { peripheral.stop() }
                 } else {
                     Button("Start simulated treadmill") { peripheral.start() }
+                        .disabled(footPod.isRunning)
+                        .help(footPod.isRunning ? "Turn off the foot pod bridge first" : "")
                 }
             }
 

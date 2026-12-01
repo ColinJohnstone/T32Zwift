@@ -81,6 +81,8 @@ public enum GATTUUID {
         "2A05": "Service Changed",
         "2A19": "Battery Level",
         "2A50": "PnP ID",
+        "2A54": "RSC Feature",
+        "2A5D": "Sensor Location",
         "FE59": "Nordic Secure DFU Service",
         "2A37": "Heart Rate Measurement",
     ]

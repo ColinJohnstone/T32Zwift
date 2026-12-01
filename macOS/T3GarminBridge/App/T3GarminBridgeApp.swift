@@ -10,6 +10,7 @@ struct T3GarminBridgeApp: App {
                 .environmentObject(model)
                 .environmentObject(model.bluetooth)
                 .environmentObject(model.peripheralSimulator)
+                .environmentObject(model.footPod)
                 .frame(minWidth: 980, minHeight: 660)
         }
         .windowToolbarStyle(.unified)
@@ -19,6 +20,7 @@ struct T3GarminBridgeApp: App {
                 .environmentObject(model)
                 .environmentObject(model.bluetooth)
                 .environmentObject(model.peripheralSimulator)
+                .environmentObject(model.footPod)
                 .frame(width: 520, height: 520)
         }
     }

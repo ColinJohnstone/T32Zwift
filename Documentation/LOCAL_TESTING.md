@@ -18,6 +18,32 @@ moving. Keep the safety key clipped on. Walking speeds are fine for every test.
 
 ---
 
+## No-watch-app option: the Mac as a Garmin foot pod
+
+The Mac reads the treadmill and re-broadcasts speed and distance as a standard
+Bluetooth **foot pod** called **T3 Footpod**. The watch pairs it like any sensor,
+and Garmin's own **Treadmill / Indoor Run** activity shows and records the pace
+and distance. No Garmin tools or watch app are needed.
+
+Limits:
+- The Mac must stay on, lid open, near the treadmill for the whole run. The app keeps it from sleeping.
+- No incline: the foot-pod format has no incline field.
+- Cadence is sent as 0, because the treadmill doesn't measure it.
+- It's not yet confirmed that the FR970 pairs Bluetooth foot pods; your first test will show.
+
+**One-time pairing**
+1. Mac app (0.3.0 or newer) → **Dashboard → Connect to treadmill**, then wait for live speed.
+2. Turn on **Send to Garmin as a foot pod**. Status: *Advertising as "T3 Footpod"*.
+3. Watch: **hold UP → Settings → Sensors & Accessories → Add New → Foot Pod** (or **Search All**) → pick **T3 Footpod**.
+4. In the watch's sensor settings for T3 Footpod, set **Speed** and **Distance** to **Indoor** (or *Always*), and leave the calibration factor at 100 %.
+
+**Every run**
+1. Open the Mac app → **Connect to treadmill** → turn on the foot pod.
+2. Watch: start **Treadmill** (or Indoor Run). The foot pod connects automatically and the Mac status changes to *Watch connected – sending … km/h*.
+3. Run. Afterwards, Garmin may offer to "calibrate" the treadmill distance; the foot-pod distance should already match, so you can skip that.
+
+If it doesn't pair, take a photo of the watch screen and copy the Mac app's Diagnostics log, then send both.
+
 ## Part 1: Get the Mac app running
 
 1. On your Mac, sign in to GitHub and open **https://github.com/ColinJohnstone/T32Zwift/actions**.
