@@ -113,6 +113,8 @@ final class DiagnosticsTests: XCTestCase {
         }
         XCTAssertFalse(ReadOnlyPolicy.maySubscribe(to: "00002AD9-0000-1000-8000-00805F9B34FB"))
         XCTAssertTrue(ReadOnlyPolicy.maySubscribe(to: "2ACD"))
+        XCTAssertFalse(ReadOnlyPolicy.maySubscribe(to: "8ec90003-f315-4f60-9fb8-838830daea50"), "Nordic DFU (present on the T3)")
+        XCTAssertTrue(ReadOnlyPolicy.maySubscribe(to: "A026E01D-0A7D-4AB3-97FA-F1500F9FEB8B"), "vendor data stream is fine")
         XCTAssertTrue(ReadOnlyPolicy.maySubscribe(to: "2ADA"))
     }
 
@@ -123,7 +125,7 @@ final class DiagnosticsTests: XCTestCase {
         r.record(.read, at: .t0, characteristic: "2ACC", bytes: bytes("3D16000003000000"))
         r.record(.notification, at: .t0, characteristic: "2ADA", bytes: [0x04])
         XCTAssertEqual(r.events[0].decoded, "flags=0x040C speed=12.34km/h distance=4250m incline=1.0% elapsed=1530s")
-        XCTAssertTrue(r.events[1].decoded!.hasPrefix("DECODE ERROR"))
+        XCTAssertTrue(r.events[1].decoded!.contains("TRUNCATED at instantaneousSpeed (3 bytes)"), r.events[1].decoded!)
         XCTAssertTrue(r.events[2].decoded!.contains("Total Distance"))
         XCTAssertEqual(r.events[3].decoded, "Started / resumed by user")
         XCTAssertEqual(r.events.map(\.id), [0, 1, 2, 3])
@@ -182,6 +184,23 @@ final class DiagnosticsTests: XCTestCase {
             connectedDevice: ConnectedDeviceRecord(id: "SIM", name: "SIM-T3", services: sampleServices()),
             events: recorder.events)
         try DiagnosticExporter.json(export).write(to: URL(fileURLWithPath: path))
+    }
+
+    func testScanLogOfNonExportedDevicesIsRedacted() {
+        let t3 = "11111111-2222-3333-4444-555555555555"
+        let events = [
+            DiagnosticEvent(id: 0, timestamp: .t0, kind: .scan, message: "discovered Someone’s iPad AAAA-1111 rssi -92 services []"),
+            DiagnosticEvent(id: 1, timestamp: .t0, kind: .scan, message: "discovered Treadmill \(t3) rssi -64 services []"),
+            DiagnosticEvent(id: 2, timestamp: .t0, kind: .scan, message: "FTMS advertiser: Treadmill service data 010100 → Treadmill"),
+            DiagnosticEvent(id: 3, timestamp: .t0, kind: .connect, message: "connected to Treadmill"),
+        ]
+        let out = DiagnosticPrivacy.redactScanEvents(events, keepingDeviceIDs: [t3])
+        XCTAssertEqual(out[0].message, "discovered a non-FTMS device (details omitted from export)")
+        XCTAssertFalse(out.contains { ($0.message ?? "").contains("iPad") })
+        XCTAssertEqual(out[1].message, events[1].message)
+        XCTAssertEqual(out[2].message, events[2].message)
+        XCTAssertEqual(out[3].message, events[3].message)
+        XCTAssertEqual(out.map(\.id), [0, 1, 2, 3])
     }
 
     func testCSVQuoting() {

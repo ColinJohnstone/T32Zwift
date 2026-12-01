@@ -65,8 +65,8 @@ def analyse(export: dict) -> str:
     if not devices:
         w("_No scan results in this export._\n")
     else:
-        w("| Name | RSSI | Services | FTMS service data | Connectable |")
-        w("|---|---|---|---|---|")
+        w("| Name | RSSI | Services | FTMS service data | Manufacturer data | Connectable |")
+        w("|---|---|---|---|---|---|")
         for d in sorted(devices, key=lambda d: -d.get("rssi", -999)):
             adv = d.get("advertisement", {})
             svcs = [ftms.normalize_uuid(u) for u in adv.get("serviceUUIDs", [])]
@@ -81,10 +81,22 @@ def analyse(export: dict) -> str:
             if "1826" in svcs or "1826" in sd:
                 ftms_devices.append(d)
             name = d.get("name") or adv.get("localName") or "(no name)"
-            w(f"| {name} | {d.get('rssi')} | {', '.join(svcs) or '-'} | {ftms_sd or '-'} | {adv.get('isConnectable')} |")
+            mfr = adv.get("manufacturerDataHex") or ""
+            mfr_text = f"company 0x{int(mfr[2:4] + mfr[0:2], 16):04X}, data {mfr[4:] or '-'}" if len(mfr) >= 4 else "-"
+            w(f"| {name} | {d.get('rssi')} | {', '.join(svcs) or '-'} | {ftms_sd or '-'} | {mfr_text} | {adv.get('isConnectable')} |")
         w("")
-        w(f"**FTMS advertisers found: {len(ftms_devices)}** "
-          f"({', '.join((d.get('name') or '?') for d in ftms_devices) or 'none'})\n")
+    # Exports from app 0.1.0 could miss service data that arrived in a second advertising
+    # packet; the scan log line still records it.
+    logged = [e.get("message", "") for e in export.get("events", [])
+              if e.get("kind") == "scan" and "FTMS advertiser:" in (e.get("message") or "")]
+    for msg in logged:
+        w(f"- Scan log: {msg}")
+        if not ftms_devices:
+            ftms_devices.append({"name": msg.split("FTMS advertiser:")[1].split(" service data")[0].strip()})
+    if logged:
+        w("")
+    w(f"**FTMS advertisers found: {len(ftms_devices)}** "
+      f"({', '.join((d.get('name') or '?') for d in ftms_devices) or 'none'})\n")
 
     # ---- GATT
     w("## 2. GATT database of the connected device\n")
@@ -119,6 +131,7 @@ def analyse(export: dict) -> str:
     if not td:
         w("_No Treadmill Data notifications captured._\n")
     else:
+        truncated = collections.Counter()
         flags_hist = collections.Counter()
         field_presence = collections.Counter()
         lengths = collections.Counter()
@@ -133,6 +146,8 @@ def analyse(export: dict) -> str:
                 errors.append((e["timestamp"], e["hex"], str(err)))
                 continue
             flags_hist[p["flags"]] += 1
+            if p["truncated"]:
+                truncated[p["truncated"]] += 1
             for k in ftms.TREADMILL_FIELDS:
                 if p[k] is not None:
                     field_presence[k] += 1
@@ -143,6 +158,9 @@ def analyse(export: dict) -> str:
         w(f"- Notifications: **{len(td)}** over {duration:.0f} s "
           f"(≈ {len(td) / duration:.2f}/s)" if duration else f"- Notifications: **{len(td)}**")
         w(f"- Decode errors: **{len(errors)}**")
+        if truncated:
+            w(f"- **Truncated packets: {sum(truncated.values())}** (first incomplete group: "
+              + ", ".join(f"{g}×{n}" for g, n in truncated.most_common()) + ") – link MTU too small for the record")
         w(f"- Payload lengths: {dict(sorted(lengths.items()))}")
         frag = sum(1 for _, p in decoded if p["moreData"])
         w(f"- Fragments with More Data=1: {frag} "
@@ -168,6 +186,17 @@ def analyse(export: dict) -> str:
         if dists:
             resets = sum(1 for i in range(1, len(dists)) if dists[i] + 10 < dists[i - 1])
             w(f"- Distance: first {dists[0]} m, last {dists[-1]} m, resets {resets}")
+        speed_pts = [(t, p["instantaneousSpeedKmh"]) for t, p in decoded if p["instantaneousSpeedKmh"] is not None]
+        integrated = sum((speed_pts[i][1] + speed_pts[i - 1][1]) / 2 / 3.6 * (speed_pts[i][0] - speed_pts[i - 1][0]).total_seconds()
+                         for i in range(1, len(speed_pts)) if (speed_pts[i][0] - speed_pts[i - 1][0]).total_seconds() <= 5)
+        if speed_pts:
+            moved = (dists[-1] - dists[0]) if dists else None
+            w(f"- Distance integrated from speed: {integrated:.1f} m"
+              + (f" vs treadmill-reported change {moved} m" if moved is not None else ""))
+            if moved == 0 and 0 < integrated < 16.1:
+                w("  (under 0.01 mi = 16.09 m: consistent with a console counting in 0.01-mile steps – needs a longer run to confirm)")
+            elif moved == 0 and integrated >= 250:
+                w("  (**treadmill distance never moved** – apps fall back to calculated distance)")
         else:
             w("- Distance: **not reported** (apps will integrate speed and mark distance as calculated)")
         if errors:
@@ -188,6 +217,13 @@ def analyse(export: dict) -> str:
         for cu, evs in other.items():
             w(f"- `{cu}` {ftms.uuid_name(cu) or '(vendor-specific)'}: {len(evs)} notifications; samples: "
               + ", ".join(f"`{e['hex']}`" + (f" ({e['decoded']})" if e.get("decoded") else "") for e in evs[:5]))
+        w("")
+
+    mtu = [e.get("message") for e in events if "ATT MTU" in (e.get("message") or "")]
+    if mtu:
+        w("## Link\n")
+        for m in mtu:
+            w(f"- {m}")
         w("")
 
     errs = [e for e in events if e.get("kind") == "error"]

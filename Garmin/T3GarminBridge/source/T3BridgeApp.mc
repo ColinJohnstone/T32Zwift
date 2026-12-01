@@ -6,7 +6,7 @@ import Toybox.WatchUi;
 
 // Entry point (manifest entry="T3BridgeApp").
 module AppInfo {
-    const VERSION = "0.1.0";
+    const VERSION = "0.2.0";
 }
 
 class T3BridgeApp extends Application.AppBase {

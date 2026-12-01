@@ -1,22 +1,29 @@
 {
   "description": "Canonical FTMS test vectors shared by the Swift, Python and Monkey C decoders.",
-  "provenance": "HAND-CONSTRUCTED from the Bluetooth SIG Fitness Machine Service 1.0 field tables. NOT captured from a Life Fitness T3. Real captures go in Shared/TestFixtures/captured/ once available.",
+  "provenance": "Mostly HAND-CONSTRUCTED from the Bluetooth SIG Fitness Machine Service 1.0 field tables. Vectors named t3_capture_* are real notifications captured from a Life Fitness T3 (console firmware 9.18 / software 2.1.6) on 2026-11-30.",
   "conventions": {
     "hex": "uppercase, little-endian wire bytes, no separators",
-    "expected": "Every field of TreadmillDataPacket NOT listed in 'expected' must decode to null/nil. 'flags' is always checked.",
-    "expectError": "'truncated' or 'empty': the decoder must reject the whole packet."
+    "expected": "Every field of TreadmillDataPacket NOT listed in 'expected' must decode to null/nil. 'flags' is always checked; 'unknownFlags' and 'trailingByteCount' default to 0.",
+    "expectError": "'empty' or 'truncated': only for packets without complete flags; the decoder must throw/return null.",
+    "expectTruncated": "Name of the first flagged field group that did not fit. Complete groups before it are decoded (listed in 'expected'); the incomplete group never is. Group names: instantaneousSpeed, averageSpeed, totalDistance, inclination, elevationGain, instantaneousPace, averagePace, expendedEnergy, heartRate, metabolicEquivalent, elapsedTime, remainingTime, forceAndPower."
   },
   "treadmillData": [
     {
       "name": "speed_only",
       "comment": "Flags 0x0000: More Data=0 so only Instantaneous Speed. 1000 * 0.01 = 10.00 km/h",
       "hex": "0000E803",
-      "expected": { "flags": 0, "instantaneousSpeedKmh": 10.0 }
+      "expected": {
+        "flags": 0,
+        "instantaneousSpeedKmh": 10.0
+      }
     },
     {
       "name": "zero_speed_belt_stopped",
       "hex": "00000000",
-      "expected": { "flags": 0, "instantaneousSpeedKmh": 0.0 }
+      "expected": {
+        "flags": 0,
+        "instantaneousSpeedKmh": 0.0
+      }
     },
     {
       "name": "typical_speed_distance_incline_elapsed",
@@ -71,18 +78,29 @@
       "name": "more_data_fragment_without_speed",
       "comment": "Flags 0x0405: More Data=1 (no speed) + Total Distance + Elapsed Time",
       "hex": "0504E803002C01",
-      "expected": { "flags": 1029, "totalDistanceMeters": 1000, "elapsedTimeSeconds": 300 }
+      "expected": {
+        "flags": 1029,
+        "totalDistanceMeters": 1000,
+        "elapsedTimeSeconds": 300
+      }
     },
     {
       "name": "energy_not_available_sentinels",
       "comment": "Expended Energy present but 0xFFFF / 0xFFFF / 0xFF = not available -> null",
       "hex": "8000E803FFFFFFFFFF",
-      "expected": { "flags": 128, "instantaneousSpeedKmh": 10.0 }
+      "expected": {
+        "flags": 128,
+        "instantaneousSpeedKmh": 10.0
+      }
     },
     {
       "name": "maximum_uint24_distance",
       "hex": "04000000FFFFFF",
-      "expected": { "flags": 4, "instantaneousSpeedKmh": 0.0, "totalDistanceMeters": 16777215 }
+      "expected": {
+        "flags": 4,
+        "instantaneousSpeedKmh": 0.0,
+        "totalDistanceMeters": 16777215
+      }
     },
     {
       "name": "elevation_gain",
@@ -97,26 +115,152 @@
     {
       "name": "heart_rate_and_remaining_time",
       "hex": "0009E8038C2C01",
-      "expected": { "flags": 2304, "instantaneousSpeedKmh": 10.0, "heartRateBpm": 140, "remainingTimeSeconds": 300 }
+      "expected": {
+        "flags": 2304,
+        "instantaneousSpeedKmh": 10.0,
+        "heartRateBpm": 140,
+        "remainingTimeSeconds": 300
+      }
     },
     {
       "name": "reserved_flag_bit_with_unknown_payload",
       "comment": "Bit 13 is reserved: known fields still decode; the 2 unknown bytes are reported as trailing.",
       "hex": "0020E803AABB",
-      "expected": { "flags": 8192, "instantaneousSpeedKmh": 10.0, "unknownFlags": 8192, "trailingByteCount": 2 }
+      "expected": {
+        "flags": 8192,
+        "instantaneousSpeedKmh": 10.0,
+        "unknownFlags": 8192,
+        "trailingByteCount": 2
+      }
     },
     {
       "name": "trailing_byte_tolerated",
       "hex": "0000E80300",
-      "expected": { "flags": 0, "instantaneousSpeedKmh": 10.0, "trailingByteCount": 1 }
+      "expected": {
+        "flags": 0,
+        "instantaneousSpeedKmh": 10.0,
+        "trailingByteCount": 1
+      }
     },
-    { "name": "malformed_empty", "hex": "", "expectError": "empty" },
-    { "name": "malformed_flags_only_one_byte", "hex": "00", "expectError": "truncated" },
-    { "name": "malformed_truncated_speed", "hex": "0000E8", "expectError": "truncated" },
-    { "name": "malformed_truncated_distance", "hex": "0400E8039A10", "expectError": "truncated" },
-    { "name": "malformed_truncated_incline_pair", "hex": "0800E8030A00", "expectError": "truncated" },
-    { "name": "malformed_truncated_elapsed", "hex": "0004E803FA", "expectError": "truncated" },
-    { "name": "malformed_flags_claim_everything_but_short", "hex": "FE1F1A04", "expectError": "truncated" }
+    {
+      "name": "malformed_empty",
+      "hex": "",
+      "expectError": "empty"
+    },
+    {
+      "name": "malformed_flags_only_one_byte",
+      "hex": "00",
+      "expectError": "truncated"
+    },
+    {
+      "name": "truncated_before_speed",
+      "hex": "0000E8",
+      "expected": {
+        "flags": 0,
+        "trailingByteCount": 1
+      },
+      "expectTruncated": "instantaneousSpeed"
+    },
+    {
+      "name": "truncated_in_distance",
+      "hex": "0400E8039A10",
+      "expected": {
+        "flags": 4,
+        "instantaneousSpeedKmh": 10.0,
+        "trailingByteCount": 2
+      },
+      "expectTruncated": "totalDistance"
+    },
+    {
+      "name": "truncated_in_incline_pair",
+      "comment": "Inclination fits but Ramp Angle does not: the whole group is dropped.",
+      "hex": "0800E8030A00",
+      "expected": {
+        "flags": 8,
+        "instantaneousSpeedKmh": 10.0,
+        "trailingByteCount": 2
+      },
+      "expectTruncated": "inclination"
+    },
+    {
+      "name": "truncated_in_elapsed",
+      "hex": "0004E803FA",
+      "expected": {
+        "flags": 1024,
+        "instantaneousSpeedKmh": 10.0,
+        "trailingByteCount": 1
+      },
+      "expectTruncated": "elapsedTime"
+    },
+    {
+      "name": "truncated_flags_claim_everything",
+      "hex": "FE1F1A04",
+      "expected": {
+        "flags": 8190,
+        "instantaneousSpeedKmh": 10.5
+      },
+      "expectTruncated": "averageSpeed"
+    },
+    {
+      "name": "t3_capture_idle",
+      "source": "Life Fitness T3, Track Connect console fw 9.18 / sw 2.1.6, captured 2026-11-30",
+      "comment": "Flags 0x17BE, 31 bytes. Ramp angle and Force on Belt are 0x7FFF (not available); energy/hour and energy/minute not available.",
+      "hex": "BE17000000000000000000FF7F00000000000000FFFFFF00000000FF7F0000",
+      "expected": {
+        "flags": 6078,
+        "instantaneousSpeedKmh": 0.0,
+        "averageSpeedKmh": 0.0,
+        "totalDistanceMeters": 0,
+        "inclinationPercent": 0.0,
+        "positiveElevationGainMeters": 0.0,
+        "negativeElevationGainMeters": 0.0,
+        "instantaneousPaceKmPerMin": 0.0,
+        "totalEnergyKcal": 0,
+        "heartRateBpm": 0,
+        "metabolicEquivalent": 0.0,
+        "elapsedTimeSeconds": 0,
+        "powerOutputWatts": 0
+      }
+    },
+    {
+      "name": "t3_capture_moving",
+      "source": "Life Fitness T3, Track Connect console fw 9.18 / sw 2.1.6, captured 2026-11-30",
+      "comment": "Belt at 2.25 km/h (1.4 mph), 30 s elapsed, 1 kcal, MET 2.0. Distance still 0 (first 0.01 mi not reached).",
+      "hex": "BE17E10000000000000000FF7F00000000000100FFFFFF00141E00FF7F0000",
+      "expected": {
+        "flags": 6078,
+        "instantaneousSpeedKmh": 2.25,
+        "averageSpeedKmh": 0.0,
+        "totalDistanceMeters": 0,
+        "inclinationPercent": 0.0,
+        "positiveElevationGainMeters": 0.0,
+        "negativeElevationGainMeters": 0.0,
+        "instantaneousPaceKmPerMin": 0.0,
+        "totalEnergyKcal": 1,
+        "heartRateBpm": 0,
+        "metabolicEquivalent": 2.0,
+        "elapsedTimeSeconds": 30,
+        "powerOutputWatts": 0
+      }
+    },
+    {
+      "name": "t3_capture_moving_truncated_to_20_bytes",
+      "source": "Life Fitness T3, Track Connect console fw 9.18 / sw 2.1.6, captured 2026-11-30 (first 20 bytes)",
+      "comment": "What a central with the default 23-byte ATT MTU may receive if the console truncates instead of fragmenting.",
+      "hex": "BE17E10000000000000000FF7F00000000000100",
+      "expected": {
+        "flags": 6078,
+        "instantaneousSpeedKmh": 2.25,
+        "averageSpeedKmh": 0.0,
+        "totalDistanceMeters": 0,
+        "inclinationPercent": 0.0,
+        "positiveElevationGainMeters": 0.0,
+        "negativeElevationGainMeters": 0.0,
+        "instantaneousPaceKmPerMin": 0.0,
+        "trailingByteCount": 2
+      },
+      "expectTruncated": "expendedEnergy"
+    }
   ],
   "fitnessMachineFeature": [
     {
@@ -130,27 +274,111 @@
         "supportsInclination": true,
         "supportsElapsedTime": true
       }
+    },
+    {
+      "name": "t3_capture_features",
+      "source": "Life Fitness T3, Track Connect console fw 9.18 / sw 2.1.6, captured 2026-11-30",
+      "hex": "3D9E000002000000",
+      "expected": {
+        "machineFeatures": 40509,
+        "targetSettingFeatures": 2,
+        "supportsTotalDistance": true,
+        "supportsInclination": true,
+        "supportsElapsedTime": true
+      }
     }
   ],
   "supportedSpeedRange": [
-    { "name": "illustrative_0_8_to_16", "hex": "500040060A00", "expected": { "minimum": 0.8, "maximum": 16.0, "increment": 0.1 } }
+    {
+      "name": "illustrative_0_8_to_16",
+      "hex": "500040060A00",
+      "expected": {
+        "minimum": 0.8,
+        "maximum": 16.0,
+        "increment": 0.1
+      }
+    }
   ],
   "supportedInclinationRange": [
-    { "name": "illustrative_0_to_15", "hex": "000096000500", "expected": { "minimum": 0.0, "maximum": 15.0, "increment": 0.5 } },
-    { "name": "negative_minimum", "hex": "E2FF96000500", "expected": { "minimum": -3.0, "maximum": 15.0, "increment": 0.5 } }
+    {
+      "name": "illustrative_0_to_15",
+      "hex": "000096000500",
+      "expected": {
+        "minimum": 0.0,
+        "maximum": 15.0,
+        "increment": 0.5
+      }
+    },
+    {
+      "name": "negative_minimum",
+      "hex": "E2FF96000500",
+      "expected": {
+        "minimum": -3.0,
+        "maximum": 15.0,
+        "increment": 0.5
+      }
+    },
+    {
+      "name": "t3_capture_incline_range",
+      "source": "Life Fitness T3, Track Connect console fw 9.18 / sw 2.1.6, captured 2026-11-30",
+      "hex": "000096000500",
+      "expected": {
+        "minimum": 0.0,
+        "maximum": 15.0,
+        "increment": 0.5
+      }
+    }
   ],
   "fitnessMachineStatus": [
-    { "hex": "01", "expected": "reset" },
-    { "hex": "0201", "expected": "stoppedByUser" },
-    { "hex": "0202", "expected": "pausedByUser" },
-    { "hex": "03", "expected": "stoppedBySafetyKey" },
-    { "hex": "04", "expected": "startedOrResumedByUser" },
-    { "hex": "05E803", "expected": "targetSpeedChanged:10.0" },
-    { "hex": "061400", "expected": "targetInclineChanged:2.0" },
-    { "hex": "FF", "expected": "controlPermissionLost" }
+    {
+      "hex": "01",
+      "expected": "reset"
+    },
+    {
+      "hex": "0201",
+      "expected": "stoppedByUser"
+    },
+    {
+      "hex": "0202",
+      "expected": "pausedByUser"
+    },
+    {
+      "hex": "03",
+      "expected": "stoppedBySafetyKey"
+    },
+    {
+      "hex": "04",
+      "expected": "startedOrResumedByUser"
+    },
+    {
+      "hex": "05E803",
+      "expected": "targetSpeedChanged:10.0"
+    },
+    {
+      "hex": "061400",
+      "expected": "targetInclineChanged:2.0"
+    },
+    {
+      "hex": "FF",
+      "expected": "controlPermissionLost"
+    }
   ],
   "ftmsAdvertisementServiceData": [
-    { "name": "available_treadmill", "hex": "010100", "expected": { "fitnessMachineAvailable": true, "isTreadmill": true } },
-    { "name": "indoor_bike_not_treadmill", "hex": "012000", "expected": { "fitnessMachineAvailable": true, "isTreadmill": false } }
+    {
+      "name": "available_treadmill",
+      "hex": "010100",
+      "expected": {
+        "fitnessMachineAvailable": true,
+        "isTreadmill": true
+      }
+    },
+    {
+      "name": "indoor_bike_not_treadmill",
+      "hex": "012000",
+      "expected": {
+        "fitnessMachineAvailable": true,
+        "isTreadmill": false
+      }
+    }
   ]
 }

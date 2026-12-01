@@ -73,6 +73,8 @@ class ConnectionManager {
     const REGISTER_TIMEOUT_MS = 5000;
     const MAX_BACKOFF_MS = 30000;
     const MAX_SEEN = 8;
+    // Manufacturer company ID advertised by the Life Fitness T3 console (observed 2026-11-30).
+    const T3_COMPANY_ID = 0x0330;
 
     var state = STATE_IDLE;
     var detail = "";
@@ -82,6 +84,8 @@ class ConnectionManager {
     var ftmsSeenCount = 0;
     var lastRssi = null;
     var lastEvent = "";
+    var matchReason = "";        // why the connected device was picked
+    var seenNames = "";          // first few advertised names, for Diagnostics
 
     hidden var _metrics;
     hidden var _delegate = null;
@@ -91,6 +95,8 @@ class ConnectionManager {
     hidden var _profileRegistered = false;
     hidden var _demo = null;
     hidden var _seen = [];
+    hidden var _rejected = [];   // devices that turned out not to be FTMS treadmills
+    hidden var _pendingResult = null;
 
     function initialize(metrics) {
         _metrics = metrics;
@@ -255,6 +261,7 @@ class ConnectionManager {
         _seen = [];
         seenCount = 0;
         ftmsSeenCount = 0;
+        seenNames = "";
         BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
         note("scanning");
         setTimer(TIMER_SCAN, SCAN_TIMEOUT_MS);
@@ -262,6 +269,11 @@ class ConnectionManager {
     }
 
     hidden function handleScanResult(result) as Void {
+        for (var i = 0; i < _rejected.size(); i++) {
+            if (_rejected[i].isSameDevice(result)) {
+                return;
+            }
+        }
         var isNew = true;
         for (var i = 0; i < _seen.size(); i++) {
             if (_seen[i].isSameDevice(result)) {
@@ -269,18 +281,24 @@ class ConnectionManager {
                 break;
             }
         }
-        var ftms = advertisesFtms(result);
+        var reason = candidateReason(result);
         if (isNew && _seen.size() < MAX_SEEN) {
             _seen.add(result);
             seenCount++;
-            if (ftms) {
+            if (reason != null) {
                 ftmsSeenCount++;
             }
+            var name = result.getDeviceName();
+            if (name != null && seenNames.length() < 40) {
+                seenNames += (seenNames.length() > 0 ? ", " : "") + name;
+            }
         }
-        if (!ftms) {
+        if (reason == null) {
             return;
         }
-        // First device advertising the Fitness Machine Service.
+        // First treadmill candidate. FTMS is verified after connecting.
+        matchReason = reason;
+        _pendingResult = result;
         lastRssi = result.getRssi();
         deviceName = result.getDeviceName();
         BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
@@ -299,17 +317,57 @@ class ConnectionManager {
         WatchUi.requestUpdate();
     }
 
-    hidden function advertisesFtms(result) as Boolean {
+    // Why this scan result looks like a treadmill, or null. In order of strength:
+    // FTMS UUID in the service list, FTMS service data / UUID in the raw
+    // advertisement, then the T3's own signals (name "Treadmill", company 0x0330).
+    hidden function candidateReason(result) {
         var target = FtmsProfile.serviceUuid();
         var uuids = result.getServiceUuids();
-        var u = uuids.next();
-        while (u != null) {
-            if (target.equals(u)) {
-                return true;
+        if (uuids != null) {
+            var u = uuids.next();
+            while (u != null) {
+                if (target.equals(u)) {
+                    return "FTMS UUID";
+                }
+                u = uuids.next();
             }
-            u = uuids.next();
         }
-        return false;
+        var raw = null;
+        if (result has :getRawData) {
+            raw = result.getRawData();
+        }
+        if (raw != null) {
+            var machine = AdvertParser.ftmsMachine(raw);
+            if (machine == 1) {
+                return "FTMS service data";
+            }
+            if (machine == 2) {
+                return "FTMS UUID (raw)";
+            }
+            if (machine == 0) {
+                return null; // FTMS, but another machine type (bike, rower...)
+            }
+        }
+        var name = result.getDeviceName();
+        if (name != null && name.toLower().find("treadmill") != null) {
+            return "name";
+        }
+        if (raw != null && AdvertParser.companyId(raw) == T3_COMPANY_ID) {
+            return "company 0x0330";
+        }
+        return null;
+    }
+
+    // Connected device is not an FTMS treadmill: remember it, skip it, keep scanning.
+    hidden function rejectAndRescan(reason as String) as Void {
+        if (_pendingResult != null) {
+            _rejected.add(_pendingResult);
+            _pendingResult = null;
+        }
+        dropDevice();
+        note("rejected: " + reason);
+        startScan();
+        detail = reason;
     }
 
     hidden function subscribe() as Void {
@@ -318,20 +376,18 @@ class ConnectionManager {
         }
         var service = _device.getService(FtmsProfile.serviceUuid());
         if (service == null) {
-            dropDevice();
-            failNoRetry("FTMS service not found");
+            rejectAndRescan("No FTMS service on " + (deviceName != null ? deviceName : "device"));
             return;
         }
         var characteristic = service.getCharacteristic(FtmsProfile.treadmillDataUuid());
         if (characteristic == null) {
-            dropDevice();
-            failNoRetry("Treadmill Data 0x2ACD missing");
+            rejectAndRescan("No 0x2ACD on " + (deviceName != null ? deviceName : "device"));
             return;
         }
         var cccd = characteristic.getDescriptor(BluetoothLowEnergy.cccdUuid());
         if (cccd == null) {
             dropDevice();
-            failNoRetry("0x2ACD has no CCCD");
+            fail("0x2ACD has no CCCD");
             return;
         }
         state = STATE_SUBSCRIBING;
@@ -369,11 +425,6 @@ class ConnectionManager {
         detail = reason;
         note("failed: " + reason);
         WatchUi.requestUpdate();
-    }
-
-    // A device that is reachable but is not an FTMS treadmill: retrying would loop forever.
-    hidden function failNoRetry(reason as String) as Void {
-        fail(reason);
     }
 
     hidden function dropDevice() as Void {

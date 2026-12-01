@@ -67,7 +67,7 @@ struct DiagnosticsView: View {
             Card(padding: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Treadmill Data packets").font(.caption).foregroundStyle(.secondary)
-                    Text("\(model.statistics.packetsAccepted) decoded · \(model.statistics.packetsRejected) rejected · \(model.statistics.implausibleFields) implausible")
+                    Text("\(model.statistics.packetsAccepted) decoded · \(model.statistics.packetsTruncated) truncated · \(model.statistics.packetsRejected) rejected · \(model.statistics.implausibleFields) implausible")
                         .font(.callout.weight(.medium)).monospacedDigit()
                 }
             }

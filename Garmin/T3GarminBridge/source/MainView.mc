@@ -116,21 +116,28 @@ class DiagnosticsView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        var distSource = "-";
+        if (_metrics.distanceM != null) {
+            distSource = _metrics.distanceIgnored ? "calc (T3 stuck)" : (_metrics.distanceIsCalculated ? "calc" : "treadmill");
+        }
         var lines = [
             "T3 Bridge " + AppInfo.VERSION,
             "State: " + _manager.statusText(),
             _manager.detail,
-            "Device: " + (_manager.deviceName != null ? _manager.deviceName : "-"),
-            "RSSI: " + (_manager.lastRssi != null ? _manager.lastRssi.toString() : "-"),
-            "Seen: " + _manager.seenCount.toString() + " (FTMS " + _manager.ftmsSeenCount.toString() + ")",
-            "Packets ok/bad: " + _metrics.packetsOk.toString() + "/" + _metrics.packetsRejected.toString(),
-            "Flags: " + (_metrics.lastFlags != null ? _metrics.lastFlags.format("0x%04X") : "-"),
-            "Last: " + truncate(_metrics.lastHex, 18),
-            "Event: " + _manager.lastEvent,
-            "Read-only: never controls treadmill"
+            "Device: " + (_manager.deviceName != null ? _manager.deviceName : "-")
+                + " " + (_manager.lastRssi != null ? _manager.lastRssi.toString() : ""),
+            "Match: " + (_manager.matchReason.length() > 0 ? _manager.matchReason : "-"),
+            "Seen: " + _manager.seenCount.toString() + " (cand " + _manager.ftmsSeenCount.toString() + ")",
+            "Names: " + truncate(_manager.seenNames, 22),
+            "Pkts ok/bad/cut: " + _metrics.packetsOk.toString() + "/" + _metrics.packetsRejected.toString()
+                + "/" + _metrics.packetsTruncated.toString(),
+            "Len: " + _metrics.lastLen.toString() + " Flags: " + (_metrics.lastFlags != null ? _metrics.lastFlags.format("0x%04X") : "-"),
+            "Cut at: " + (_metrics.lastTruncated != null ? _metrics.lastTruncated : "-"),
+            "Dist: " + distSource,
+            "Event: " + truncate(_manager.lastEvent, 22)
         ];
         var lineH = dc.getFontHeight(Graphics.FONT_XTINY);
-        var y = h * 0.14;
+        var y = h * 0.10;
         for (var i = 0; i < lines.size(); i++) {
             dc.drawText(w / 2, y, Graphics.FONT_XTINY, lines[i], Graphics.TEXT_JUSTIFY_CENTER);
             y += lineH;

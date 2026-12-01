@@ -35,6 +35,13 @@ function ftmsSharedFixtureVectors(logger as Test.Logger) as Boolean {
                 failures++;
                 continue;
             }
+            if (key.equals("truncated")) {
+                if (!got[key].equals(expected[key])) {
+                    logger.error(name + ": truncated at " + got[key] + ", expected " + expected[key]);
+                    failures++;
+                }
+                continue;
+            }
             var d = got[key] - expected[key];
             if (d < 0) {
                 d = -d;
@@ -87,9 +94,55 @@ function stalenessAndRejection(logger as Test.Logger) as Boolean {
     m.ingest([0x00, 0x00, 0xE8, 0x03]b, 10000);
     Test.assertMessage(!m.isStale(12999), "fresh within 3 s");
     Test.assertMessage(m.isStale(13001), "stale after 3 s");
-    Test.assertMessage(!m.ingest([0x04, 0x00, 0xE8]b, 14000), "truncated packet rejected");
+    Test.assertMessage(!m.ingest([0x04, 0x00, 0xE8]b, 14000), "packet cut before any field is rejected");
     Test.assertMessage(m.packetsRejected == 1 && m.packetsOk == 1, "counters");
     Test.assertMessage(m.speedKmh > 9.99 && m.speedKmh < 10.01, "rejected packet did not change speed");
+    return true;
+}
+
+(:test)
+function t3PacketTruncatedTo20Bytes(logger as Test.Logger) as Boolean {
+    // First 20 bytes of a real Life Fitness T3 notification (31 bytes on a large-MTU link).
+    var m = new TreadmillMetrics();
+    var ok = m.ingest([0xBE, 0x17, 0xE1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x7F,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00]b, 1000);
+    Test.assertMessage(ok, "truncated T3 packet accepted");
+    Test.assertMessage(m.packetsTruncated == 1 && m.lastTruncated.equals("expendedEnergy"), "truncation recorded");
+    Test.assertMessage(m.speedKmh > 2.24 && m.speedKmh < 2.26, "speed from the complete part");
+    Test.assertMessage(m.inclinePct != null && m.inclinePct == 0.0, "incline from the complete part");
+    return true;
+}
+
+(:test)
+function stuckTreadmillDistanceFallsBackToCalculated(logger as Test.Logger) as Boolean {
+    // 10 km/h for 120 s while the treadmill keeps reporting 0 m (flags: speed + distance).
+    var m = new TreadmillMetrics();
+    for (var s = 0; s <= 120; s++) {
+        m.ingest([0x04, 0x00, 0xE8, 0x03, 0x00, 0x00, 0x00]b, s * 1000);
+    }
+    Test.assertMessage(m.distanceIgnored && m.distanceIsCalculated, "switched to calculated distance");
+    Test.assertMessage(m.distanceM > 330.0 && m.distanceM < 337.0, "~333 m integrated");
+    return true;
+}
+
+(:test)
+function advertParserRecognisesT3(logger as Test.Logger) as Boolean {
+    // Flags AD, FTMS service data (available treadmill), name "Treadmill", manufacturer 0x0330.
+    var adv = [0x02, 0x01, 0x06,
+               0x06, 0x16, 0x26, 0x18, 0x01, 0x01, 0x00,
+               0x0A, 0x09, 0x54, 0x72, 0x65, 0x61, 0x64, 0x6D, 0x69, 0x6C, 0x6C,
+               0x05, 0xFF, 0x30, 0x03, 0x83, 0x02]b;
+    Test.assertMessage(AdvertParser.ftmsMachine(adv) == 1, "FTMS service data -> treadmill");
+    Test.assertMessage(AdvertParser.companyId(adv) == 0x0330, "company id");
+    var bike = [0x06, 0x16, 0x26, 0x18, 0x01, 0x20, 0x00]b;
+    Test.assertMessage(AdvertParser.ftmsMachine(bike) == 0, "indoor bike is not a treadmill");
+    var uuidOnly = [0x03, 0x03, 0x26, 0x18]b;
+    Test.assertMessage(AdvertParser.ftmsMachine(uuidOnly) == 2, "FTMS UUID listed");
+    var nameOnly = [0x0A, 0x09, 0x54, 0x72, 0x65, 0x61, 0x64, 0x6D, 0x69, 0x6C, 0x6C]b;
+    Test.assertMessage(AdvertParser.ftmsMachine(nameOnly) == -1, "no FTMS info");
+    Test.assertMessage(AdvertParser.companyId(nameOnly) == null, "no manufacturer data");
+    var malformed = [0x09, 0xFF, 0x30]b;
+    Test.assertMessage(AdvertParser.ftmsMachine(malformed) == -1 && AdvertParser.companyId(malformed) == null, "malformed is safe");
     return true;
 }
 

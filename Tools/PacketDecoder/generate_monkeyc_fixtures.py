@@ -24,6 +24,8 @@ def mc_value(v) -> str:
         return str(v)
     if isinstance(v, float):
         return repr(v)
+    if isinstance(v, str):
+        return '"' + v.replace('"', '') + '"'
     raise TypeError(f"unsupported fixture value {v!r}")
 
 
@@ -38,7 +40,9 @@ def render() -> str:
     rows = []
     for v in fixtures["treadmillData"]:
         expect_error = "expectError" in v
-        expected = v.get("expected", {})
+        expected = dict(v.get("expected", {}))
+        if "expectTruncated" in v:
+            expected["truncated"] = v["expectTruncated"]
         # Monkey C decoder always emits unknownFlags and trailingByteCount; the
         # test treats absent expectations for these two as 0.
         entries = ", ".join(f'"{k}" => {mc_value(val)}' for k, val in expected.items())

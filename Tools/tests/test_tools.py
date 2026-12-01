@@ -33,6 +33,7 @@ class FixtureVectors(unittest.TestCase):
                     continue
                 p = ftms.parse_treadmill_data(data)
                 exp = v["expected"]
+                self.assertEqual(p["truncated"], v.get("expectTruncated"))
                 self.assertEqual(p["flags"], exp["flags"])
                 self.assertEqual(p["unknownFlags"], exp.get("unknownFlags", 0))
                 self.assertEqual(p["trailingByteCount"], exp.get("trailingByteCount", 0))
@@ -136,6 +137,21 @@ class Analyzer(unittest.TestCase):
         out = subprocess.run([sys.executable, os.path.join(ROOT, "Tools", "PacketDecoder", "ftms_decode.py"),
                               "0C04D2049A10000A00FF7FFA05"], capture_output=True, text=True, check=True).stdout
         self.assertIn("speed=12.34km/h distance=4250m incline=1.0% elapsed=1530s", out)
+
+
+class RealCapture(unittest.TestCase):
+    def test_t3_packet_truncated_to_20_bytes_keeps_leading_fields(self):
+        full = ftms.hex_to_bytes("BE17E10000000000000000FF7F00000000000100FFFFFF00141E00FF7F0000")
+        p = ftms.parse_treadmill_data(full[:20])
+        self.assertEqual(p["truncated"], "expendedEnergy")
+        self.assertEqual(p["instantaneousSpeedKmh"], 2.25)
+        self.assertIsNone(p["elapsedTimeSeconds"])
+        self.assertIn("TRUNCATED at expendedEnergy (20 bytes)", ftms.describe("2ACD", full[:20]))
+
+    def test_t3_force_sentinel(self):
+        p = ftms.parse_treadmill_data(ftms.hex_to_bytes("BE17E10000000000000000FF7F00000000000100FFFFFF00141E00FF7F0000"))
+        self.assertIsNone(p["forceOnBeltNewtons"])
+        self.assertEqual(p["powerOutputWatts"], 0)
 
 
 class SwiftParity(unittest.TestCase):

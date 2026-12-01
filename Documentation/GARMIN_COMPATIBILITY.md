@@ -1,8 +1,21 @@
 # Garmin compatibility (Forerunner 970)
 
-Status: **research complete, hardware test pending.** Nothing below is confirmed
-on your watch yet. Do not treat direct connection as working until the
-proof-of-concept test in [LOCAL_TESTING.md](LOCAL_TESTING.md#3-garmin-proof-of-concept) passes.
+Status: **T3 confirmed as FTMS (gate 1 passed); watch-to-treadmill test pending.**
+Do not treat direct connection as working until the watch test in
+[LOCAL_TESTING.md](LOCAL_TESTING.md) Part 6C passes.
+
+## Hardware results so far
+
+| Date | Test | Result |
+|---|---|---|
+| 2026-11-30 | Mac capture of the T3 | Standard FTMS confirmed; details in [BLUETOOTH_PROTOCOL.md](BLUETOOTH_PROTOCOL.md#discovered-services-on-the-real-t3-capture-2026-11-30) |
+| 2026-11-30 | FR970 native sensor search (Sensors & Accessories → Add New) | **T3 not listed.** The FR970 does not pair FTMS treadmills natively, so the Connect IQ app remains the path. |
+
+What the capture means for the watch app (all handled in v0.2.0):
+
+1. **Discovery:** the T3 does not advertise the FTMS UUID in a service list. It sends FTMS *service data* (`01 01 00`) in a separate advertising packet, plus the name "Treadmill" and company ID 0x0330. The watch matches any of these (`AdvertParser` + `candidateReason`), verifies FTMS after connecting, and skips non-FTMS devices instead of failing.
+2. **Packet size:** the T3 sends 31-byte records in one notification. If Connect IQ keeps the default 20-byte notification size, the record is either fragmented (merged by the app) or truncated (decoded up to the first incomplete group; speed, distance and incline survive). Diagnostics shows `Len`, `Pkts ok/bad/cut` and `Cut at` so the first watch test shows which case applies.
+3. **Distance:** if the T3's distance never moves while speed integrates past 250 m, the watch switches to calculated distance (`Dist: calc (T3 stuck)`). Coarse 0.01-mile steps are still trusted.
 
 ## Research method and limits
 
@@ -59,7 +72,7 @@ hardware, so the app has a **Demo data** mode.
 
 ## Decision gates
 
-1. **Mac capture shows FTMS 0x2ACD on the T3** → proceed with direct watch connection (Phase 5 test).
+1. ✅ **Mac capture shows FTMS 0x2ACD on the T3** (2026-11-30) → proceed with direct watch connection (Phase 5 test).
 2. **The watch PoC connects and receives data** → finish the dashboard (Phase 6). The UI is already built.
 3. If gate 1 fails (proprietary protocol): write an adapter from captures. The watch app can register vendor UUIDs instead.
 4. If gate 2 fails (watch cannot connect, drops, or refuses pairing): choose an alternative below. Nothing will be switched silently; the choice is yours.

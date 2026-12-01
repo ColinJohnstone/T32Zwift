@@ -3,9 +3,10 @@
 Real treadmill captures exported by the Mac app (**Diagnostics → Export JSON / Export CSV**).
 
 > **This repository is public.** Anything committed here is visible to everyone.
-> The Mac app already leaves out device serial numbers, your Mac's host name and
-> non-FTMS devices (neighbours' phones, headphones). Open the JSON and check it
-> before committing. To keep a capture out of git, put it in
+> From app version 0.2 the export leaves out device serial numbers, your Mac's host
+> name, and non-FTMS devices, including their entries in the scan log. **Exports from
+> 0.1.0 still contain nearby devices' names in the event log, so don't commit those.**
+> Open the JSON and check it before committing. To keep a capture out of git, put it in
 > `DiagnosticCaptures/private/` (ignored). You can also attach the file to the
 > Claude session instead of committing it.
 

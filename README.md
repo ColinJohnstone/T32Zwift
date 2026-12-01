@@ -12,17 +12,18 @@ discovery, diagnostics and protocol testing.
 
 | Part | State | Verified how |
 |---|---|---|
-| FTMS decoder (Swift `T3Core`) | ✅ implemented | 59 XCTest tests, passing on Linux (cloud) and macOS (CI) |
-| Reference decoder + tools (Python) | ✅ implemented | 10 unit tests; cross-checked against the same fixtures |
+| FTMS decoder (Swift `T3Core`) | ✅ implemented | 67 XCTest tests (Linux + macOS), including real T3 packets |
+| Reference decoder + tools (Python) | ✅ implemented | 12 unit tests; cross-checked against the same fixtures |
 | Connection state machine (timeouts, backoff, staleness) | ✅ implemented | unit tests, incl. simulated interruptions |
 | 30-minute workout simulator / mock treadmill | ✅ implemented | unit tests |
-| macOS app (CoreBluetooth + SwiftUI) | ✅ builds in CI (macOS 15, Swift 6.1, no warnings), ⏳ **not yet run with Bluetooth** | download the CI artifact or build on your Mac |
+| macOS app (CoreBluetooth + SwiftUI) | ✅ builds in CI; ✅ **ran against the real T3** | live speed matched the console (2026-11-30) |
 | Garmin Connect IQ app (proof of concept + dashboard) | ✅ written, ⏳ **not yet compiled** | needs Connect IQ SDK on your Mac |
-| T3 actually speaks FTMS | ❓ **unknown** | needs a capture from the real treadmill |
-| Forerunner 970 can connect to the T3 directly | ❓ **unknown** | needs the watch + treadmill test |
+| T3 actually speaks FTMS | ✅ **confirmed** (capture 2026-11-30) | 270 real packets decoded, 0 errors; speed matched the console |
+| FR970 pairs the T3 natively | ❌ no | FR970 sensor search does not list it, so the Connect IQ app is needed |
+| Forerunner 970 can connect to the T3 directly | ❓ **next test** | watch app v0.2.0 handles the T3's advertising and 31-byte packets |
 
-Nothing here has touched real hardware yet. See
-[Documentation/LOCAL_TESTING.md](Documentation/LOCAL_TESTING.md) for the next steps.
+First hardware result (2026-11-30): the T3 is a standard FTMS treadmill, and the Mac
+app shows its live speed. See [Documentation/LOCAL_TESTING.md](Documentation/LOCAL_TESTING.md) for the next steps.
 
 ## Architecture (target)
 

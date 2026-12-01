@@ -82,9 +82,20 @@ public enum ProtocolIdentifier {
 /// values. Subscribing to the Control Point is also refused because its
 /// indications are only meaningful after taking control of the machine.
 public enum ReadOnlyPolicy {
+    /// Characteristics that are never subscribed to, even in "subscribe to all"
+    /// diagnostics mode: the FTMS Control Point and firmware-update (DFU)
+    /// control characteristics. The T3 console exposes Nordic Secure DFU (0xFE59).
+    public static let neverSubscribe: Set<String> = [
+        GATTUUID.fitnessMachineControlPoint,
+        "8EC90001-F315-4F60-9FB8-838830DAEA50", // Nordic Secure DFU control point
+        "8EC90003-F315-4F60-9FB8-838830DAEA50", // Nordic buttonless DFU (unbonded)
+        "8EC90004-F315-4F60-9FB8-838830DAEA50", // Nordic buttonless DFU (bonded)
+        "00001531-1212-EFDE-1523-785FEABCD123", // Nordic legacy DFU control point
+    ]
+
     public static func mayWriteCharacteristicValue(_ uuid: String) -> Bool { false }
 
     public static func maySubscribe(to uuid: String) -> Bool {
-        GATTUUID.normalize(uuid) != GATTUUID.fitnessMachineControlPoint
+        !neverSubscribe.contains(GATTUUID.normalize(uuid))
     }
 }

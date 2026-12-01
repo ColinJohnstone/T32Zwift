@@ -222,6 +222,10 @@ public final class BluetoothManager: NSObject, ObservableObject {
         let identified = ProtocolIdentifier.identify(services)
         identifiedProtocol = identified
         log(.discovery, message: "GATT discovery complete: \(services.count) services; protocol: \(identified.summary)")
+        // Largest notification this link can carry = ATT MTU - 3. FTMS records longer than
+        // that must be fragmented ("More Data") or get truncated by the server.
+        let payload = p.maximumWriteValueLength(for: .withoutResponse)
+        log(.info, message: "ATT MTU ≈ \(payload + 3) bytes (max payload \(payload))")
         apply(machine.handle(.servicesDiscovered(hasTreadmillData: identified == .ftmsTreadmill)))
     }
 
@@ -241,10 +245,15 @@ public final class BluetoothManager: NSObject, ObservableObject {
         onDiagnostic?(kind, characteristic, bytes, message)
     }
 
-    private func publishDevices() {
-        devices = deviceRecords.values.sorted {
+    /// Always-current scan results (the published `devices` list is throttled).
+    public func currentDevices() -> [DiscoveredDeviceRecord] {
+        deviceRecords.values.sorted {
             ($0.advertisement.advertisesFTMS ? 0 : 1, -$0.rssi, $0.id) < ($1.advertisement.advertisesFTMS ? 0 : 1, -$1.rssi, $1.id)
         }
+    }
+
+    private func publishDevices() {
+        devices = currentDevices()
         lastDevicePublish = Date()
     }
 
@@ -327,7 +336,10 @@ extension BluetoothManager: CBCentralManagerDelegate {
             let sd = record.advertisement.serviceDataHex[GATTUUID.fitnessMachine] ?? "none"
             log(.scan, message: "FTMS advertiser: \(record.name ?? id) service data \(sd) → \(record.advertisement.ftms?.machineTypes.joined(separator: "/") ?? "no machine type")")
         }
-        if previous == nil || now.timeIntervalSince(lastDevicePublish) > 0.5 { publishDevices() }
+        // Publish immediately when anything about the device changed (a second
+        // advertising packet often carries the FTMS service data), otherwise at most 2 Hz.
+        let changed = previous == nil || previous?.advertisement != record.advertisement || previous?.name != record.name
+        if changed || now.timeIntervalSince(lastDevicePublish) > 0.5 { publishDevices() }
 
         if machineWantsScan {
             apply(machine.handle(.discovered(deviceID: id, advertisesTreadmill: record.advertisement.looksLikeTreadmill)))

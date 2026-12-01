@@ -12,7 +12,7 @@ final class OtherCharacteristicsTests: XCTestCase {
             XCTAssertEqual(f.supportsTotalDistance, e["supportsTotalDistance"] as? Bool)
             XCTAssertEqual(f.supportsInclination, e["supportsInclination"] as? Bool)
             XCTAssertEqual(f.supportsElapsedTime, e["supportsElapsedTime"] as? Bool)
-            XCTAssertTrue(f.supportedTargetSettings.contains("Speed Target"))
+            XCTAssertEqual(f.supportedTargetSettings.count, Int(f.targetSettingFeatures).nonzeroBitCount)
         }
         XCTAssertThrowsError(try FitnessMachineFeatures.parse([0x3D, 0x16]))
     }

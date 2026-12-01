@@ -22,11 +22,14 @@ module FixtureVectors {
             ["trailing_byte_tolerated", [0x00, 0x00, 0xE8, 0x03, 0x00]b, false, {"flags" => 0, "instantaneousSpeedKmh" => 10.0, "trailingByteCount" => 1}],
             ["malformed_empty", []b, true, {}],
             ["malformed_flags_only_one_byte", [0x00]b, true, {}],
-            ["malformed_truncated_speed", [0x00, 0x00, 0xE8]b, true, {}],
-            ["malformed_truncated_distance", [0x04, 0x00, 0xE8, 0x03, 0x9A, 0x10]b, true, {}],
-            ["malformed_truncated_incline_pair", [0x08, 0x00, 0xE8, 0x03, 0x0A, 0x00]b, true, {}],
-            ["malformed_truncated_elapsed", [0x00, 0x04, 0xE8, 0x03, 0xFA]b, true, {}],
-            ["malformed_flags_claim_everything_but_short", [0xFE, 0x1F, 0x1A, 0x04]b, true, {}]
+            ["truncated_before_speed", [0x00, 0x00, 0xE8]b, false, {"flags" => 0, "trailingByteCount" => 1, "truncated" => "instantaneousSpeed"}],
+            ["truncated_in_distance", [0x04, 0x00, 0xE8, 0x03, 0x9A, 0x10]b, false, {"flags" => 4, "instantaneousSpeedKmh" => 10.0, "trailingByteCount" => 2, "truncated" => "totalDistance"}],
+            ["truncated_in_incline_pair", [0x08, 0x00, 0xE8, 0x03, 0x0A, 0x00]b, false, {"flags" => 8, "instantaneousSpeedKmh" => 10.0, "trailingByteCount" => 2, "truncated" => "inclination"}],
+            ["truncated_in_elapsed", [0x00, 0x04, 0xE8, 0x03, 0xFA]b, false, {"flags" => 1024, "instantaneousSpeedKmh" => 10.0, "trailingByteCount" => 1, "truncated" => "elapsedTime"}],
+            ["truncated_flags_claim_everything", [0xFE, 0x1F, 0x1A, 0x04]b, false, {"flags" => 8190, "instantaneousSpeedKmh" => 10.5, "truncated" => "averageSpeed"}],
+            ["t3_capture_idle", [0xBE, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x7F, 0x00, 0x00]b, false, {"flags" => 6078, "instantaneousSpeedKmh" => 0.0, "averageSpeedKmh" => 0.0, "totalDistanceMeters" => 0, "inclinationPercent" => 0.0, "positiveElevationGainMeters" => 0.0, "negativeElevationGainMeters" => 0.0, "instantaneousPaceKmPerMin" => 0.0, "totalEnergyKcal" => 0, "heartRateBpm" => 0, "metabolicEquivalent" => 0.0, "elapsedTimeSeconds" => 0, "powerOutputWatts" => 0}],
+            ["t3_capture_moving", [0xBE, 0x17, 0xE1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x14, 0x1E, 0x00, 0xFF, 0x7F, 0x00, 0x00]b, false, {"flags" => 6078, "instantaneousSpeedKmh" => 2.25, "averageSpeedKmh" => 0.0, "totalDistanceMeters" => 0, "inclinationPercent" => 0.0, "positiveElevationGainMeters" => 0.0, "negativeElevationGainMeters" => 0.0, "instantaneousPaceKmPerMin" => 0.0, "totalEnergyKcal" => 1, "heartRateBpm" => 0, "metabolicEquivalent" => 2.0, "elapsedTimeSeconds" => 30, "powerOutputWatts" => 0}],
+            ["t3_capture_moving_truncated_to_20_bytes", [0xBE, 0x17, 0xE1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00]b, false, {"flags" => 6078, "instantaneousSpeedKmh" => 2.25, "averageSpeedKmh" => 0.0, "totalDistanceMeters" => 0, "inclinationPercent" => 0.0, "positiveElevationGainMeters" => 0.0, "negativeElevationGainMeters" => 0.0, "instantaneousPaceKmPerMin" => 0.0, "trailingByteCount" => 2, "truncated" => "expendedEnergy"}]
         ];
     }
 }

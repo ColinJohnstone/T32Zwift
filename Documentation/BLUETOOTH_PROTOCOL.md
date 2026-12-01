@@ -1,25 +1,70 @@
 # Bluetooth protocol
 
-## What is known about the Life Fitness T3 (as of 2026-12-01)
+## What is known about the Life Fitness T3 (updated 2026-12-01)
 
-| Claim | Evidence | Confidence |
+| Claim | Evidence | Status |
 |---|---|---|
-| Track Connect **2.0** console broadcasts **Bluetooth FTMS** | Life Fitness product pages: "push data over Bluetooth FTMS to … Zwift, Kinomap, Rouvy" | High for Track Connect 2.0 |
-| The original Track Connect console supports FTMS | Not stated on the pages found (they list Wi-Fi, ANT+, NFC) | **Unknown** |
-| Your console is Track Connect 2.0 | Unknown: "exact console revision currently unknown" | **Unknown** |
-| Your T3 sends data to Zwift over Bluetooth | Your observation | Fact. It proves *a* Bluetooth data path, **not** that it is FTMS |
-| Treadmill accepts only one BLE central at a time | Typical for FTMS consoles | Likely; to verify |
+| The T3 exposes **standard FTMS** (0x1826) with Treadmill Data (0x2ACD) | First capture, 2026-11-30: full GATT table; 270 notifications decoded with 0 errors | ✅ **Confirmed** |
+| Speed decodes correctly | Mac dashboard matched the console (user check, 2026-11-30) | ✅ Confirmed (low speeds only so far) |
+| Distance updates correctly | Stayed 0 m over a 36 s / 15.8 m test (just under 0.01 mi) | ❓ Needs a longer run |
+| Incline decodes correctly | Field present; incline was not changed during the test | ❓ Needs an incline test |
+| Garmin FR970 pairs it natively | FR970 sensor search did not list the T3 | ❌ Not natively (see GARMIN_COMPATIBILITY.md) |
+| Only one central at a time | Not tested | Likely |
 
-**Next step:** the first capture from the Mac app (Discovery → Connect & inspect →
-Export JSON) answers all of these questions. Until then the FTMS path is an
-assumption, which is why the app also captures vendor-specific services.
+### Discovered services on the real T3 (capture 2026-11-30)
 
-### Discovered services on the real T3
+**Console:** Device Information: manufacturer "Life Fitness", firmware **9.18**, software **2.1.6**
+(model and hardware strings are "0"). The radio is a Nordic nRF-based module: the
+Nordic Secure DFU service is present.
 
-_Not yet captured._ This section will be filled in from the first diagnostic
-export: advertised name, service UUIDs, FTMS service data (machine type),
-GATT table, Fitness Machine Feature bits, supported speed and incline ranges,
-fields actually sent in 0x2ACD, notification rate and fragmentation.
+**Advertising:**
+- Local name **"Treadmill"**, connectable; manufacturer data with company ID **0x0330**, payload `83 02`.
+- FTMS Service Data **`01 01 00`** (fitness machine available, type = treadmill) arrives in a **separate advertising packet**. macOS delivered it 6 ms after the name.
+- **No 16-bit service UUID list was seen.** Scanners that filter on the 0x1826 UUID may never see the T3. The watch app therefore matches on FTMS service data, the name, or the company ID, and confirms FTMS after connecting.
+
+**GATT table:**
+
+| Service | Characteristics |
+|---|---|
+| 0x180A Device Information | 2A29 manufacturer, 2A24 model, 2A25 serial (never read by this project), 2A27 hardware, 2A26 firmware, 2A28 software, 2A50 PnP ID |
+| **0x1826 Fitness Machine** | **2ACC** Feature (read), **2AD3** Training Status (read, notify), **2ADA** Status (notify), **2ACD Treadmill Data (notify)**, 2AD9 Control Point (write w/o response, indicate; never used), **2AD5** Inclination Range (read). There is **no** 2AD4 Supported Speed Range. |
+| 0xFE59 Nordic Secure DFU | 8EC90003-… buttonless DFU (write, indicate): firmware update, never touched |
+| 0xFE13 | 2ADB (write w/o response), 2ADD (read, notify): purpose unknown |
+| 0000FD00-EBAE-4526-9511-8357C35D7BE2 | FD01 (write w/o response), FD02 (read): purpose unknown |
+| A026EE07-0A7D-4AB3-97FA-F1500F9FEB8B | Life Fitness proprietary, 9 characteristics; A026E01D notifies 26 bytes at 1 Hz (see below) |
+| 4B480001-6E6F-7274-6870-6F6C65656E67 | UUID spells "northpoleeng" (North Pole Engineering); 4B480002 notify, 4B480003 write w/o response |
+
+**Fitness Machine Feature** `3D9E0000 02000000`: average speed, total distance,
+inclination, elevation gain, pace, expended energy, heart rate, MET, elapsed time,
+force on belt & power output. Target settings: **inclination target only**. The T3
+does not accept speed targets, which matches Zwift not controlling the belt speed.
+
+**Supported Inclination Range** `0000 9600 0500`: 0–15 % in 0.5 % steps.
+
+**Treadmill Data** (0x2ACD):
+- Flags **0x17BE** in every packet: speed, average speed, total distance, inclination + ramp, elevation gain, instantaneous pace, expended energy, heart rate, MET, elapsed time, force/power. No average pace, no remaining time.
+- **31 bytes in a single notification**, about **1 Hz** (median 991 ms), sent even while the belt is stopped. The Mac's link negotiated a large MTU, so no "More Data" fragmentation was seen.
+- Observed values:
+  - Speed changes in **0.1 mph steps** (0.16 km/h), so the console is set to miles.
+  - Ramp angle and force on belt are `0x7FFF` (not available).
+  - Energy per hour and per minute are not available.
+  - Heart rate is 0 (no chest strap).
+  - Average speed, pace and distance stayed **0** during the short low-speed test.
+- Example (belt at 2.25 km/h, 30 s): `BE17 E100 0000 000000 0000 FF7F 0000 0000 00 0100 FFFF FF 00 14 1E00 FF7F 0000`.
+
+**Status and training status** on start → pause: Pre-Workout → Reset → *Started by user*
+→ Manual Mode (Quick Start) → *Paused by user* → Idle.
+
+**Life Fitness proprietary stream** (A026E01D, 26 bytes, 1 Hz). Partly decoded and
+not used: byte 5 = elapsed seconds; bytes 8–9 = speed in 0.01 km/h (little-endian);
+byte 15 = kcal; byte 17 = MET × 10; the rest is unknown. It confirms the FTMS values.
+
+**MTU caveat for the watch:** a 31-byte record needs an ATT MTU of at least 34. If the
+watch's link stays at the default 23 (20-byte notifications), the console has to
+fragment the record ("More Data") or it gets **truncated**. Both cases are handled:
+fragments are merged, and truncated packets are decoded up to the first incomplete
+field group (`truncatedGroup`). For the T3 a 20-byte cut still contains speed, distance
+and incline; elapsed time is then calculated on the watch.
 
 ## Identifiers
 
@@ -64,7 +109,7 @@ Little-endian. `Flags (uint16)` followed by the flagged fields **in this order**
 | 9 | Metabolic Equivalent | uint8 | 0.1 | |
 | 10 | Elapsed Time | uint16 | 1 s | |
 | 11 | Remaining Time | uint16 | 1 s | |
-| 12 | Force on Belt, Power Output | sint16, sint16 | N, W | |
+| 12 | Force on Belt, Power Output | sint16, sint16 | N, W | `0x7FFF` = not available (sent by the T3) |
 | 13–15 | reserved | | | known fields still decode; reported as `unknownFlags` |
 
 Worked example (`typical_speed_distance_incline_elapsed` fixture):
@@ -89,7 +134,8 @@ this for tests.
 
 ### Decoder rules
 
-- Empty or truncated packets are **rejected as a whole** (`FTMSParseError.truncated`), so partially decoded values are never shown.
+- Empty packets, or packets without complete flags, are rejected.
+- **Truncated packets**: complete leading field groups are decoded and the first incomplete group is reported (`truncatedGroup`). Because the field order is fixed, the complete groups are valid; the incomplete group is never decoded. A packet cut before its first field is rejected.
 - Extra trailing bytes are tolerated and counted (`trailingByteCount`).
 - Plausibility (in `MetricsEngine`, not the parser): speed above 40 km/h and incline outside −15…40 % are dropped and counted.
 - A drop of more than 10 m in Total Distance means a new treadmill workout, so the session resets.

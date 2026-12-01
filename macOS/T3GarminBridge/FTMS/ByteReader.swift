@@ -29,6 +29,11 @@ public struct ByteReader {
 
     public var remaining: Int { bytes.count - offset }
 
+    /// Throws `.truncated` unless `count` more bytes are available.
+    public func ensure(_ count: Int, _ field: String) throws {
+        try require(count, field)
+    }
+
     private func require(_ count: Int, _ field: String) throws {
         if remaining < count {
             throw FTMSParseError.truncated(field: field, needed: count, available: remaining, offset: offset)

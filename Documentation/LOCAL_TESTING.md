@@ -128,13 +128,17 @@ Watch buttons: **START** (top right) toggles km/mi · **hold UP** (middle left) 
 2. Watch: open T3 Bridge (or hold UP → **Reconnect**). Expected: *Searching… → Connecting… → Subscribing… → Waiting for data → T3 SIM* in green, with pace updating.
 3. Then **Stop simulated treadmill and quit the Mac app.** Otherwise the watch may connect to *T3 SIM* instead of the real treadmill.
 
-**C. The real T3.** Do this after I've confirmed FTMS from your Part 2 capture.
+**C. The real T3.** FTMS was confirmed from the first capture, so this test is next.
 1. Zwift off (Bluetooth off on its device). Mac app quit.
 2. Wake the console. Stand next to it and open **T3 Bridge**.
 3. Expected status sequence: *Starting BLE… → Searching… → Connecting… → Subscribing… → Waiting for data →* the treadmill's name in **green**.
 4. Start the belt. Check pace and speed against the console.
 5. After 5 minutes, compare distance with the console.
-6. Hold UP → **Diagnostics**. Take a photo.
+6. Hold UP → **Diagnostics**. Take a photo. Key lines:
+   - **Match**: how the treadmill was recognised (e.g. *FTMS service data*, *name*).
+   - **Pkts ok/bad/cut**: *cut* > 0 means the watch link truncates the T3's 31-byte packets. The app still shows speed, distance and incline; elapsed time is then calculated.
+   - **Len**: bytes per packet. 31 = full record; 20 = truncated by a small link MTU.
+   - **Dist**: *treadmill* or *calc*. *calc (T3 stuck)* means the T3's distance never moved.
 7. Reconnection test: switch the console off and on (or step about 10 m away and come back). Expected: *NO DATA* (red) → *Reconnecting* → back to green on its own.
 8. Press **BACK** to exit (this releases the treadmill).
 

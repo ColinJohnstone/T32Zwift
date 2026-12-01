@@ -51,6 +51,7 @@ final class TreadmillDataFixtureTests: XCTestCase {
             }
             let expected = try XCTUnwrap(v["expected"] as? [String: Any], name)
 
+            XCTAssertEqual(packet.truncatedGroup, v["expectTruncated"] as? String, "\(name) truncatedGroup")
             XCTAssertEqual(Int(packet.flags), expected["flags"] as? Int, "\(name) flags")
             XCTAssertEqual(Int(packet.unknownFlags), expected["unknownFlags"] as? Int ?? 0, "\(name) unknownFlags")
             XCTAssertEqual(packet.trailingByteCount, expected["trailingByteCount"] as? Int ?? 0, "\(name) trailing")

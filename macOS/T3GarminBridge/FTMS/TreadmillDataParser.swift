@@ -23,7 +23,10 @@
 // |13-15| Reserved for future use                    |               |                   |
 //
 // "Data not available" sentinels: 0x7FFF for the sint16 inclination / ramp
-// angle, 0xFFFF / 0xFF for the energy fields. These decode to nil.
+// angle and force / power, 0xFFFF / 0xFF for the energy fields. These decode to nil.
+//
+// Truncation: complete leading field groups are kept; the first incomplete
+// group is reported in `truncatedGroup` and never decoded.
 
 public struct TreadmillDataFlags: OptionSet, Sendable, Codable, Hashable {
     public let rawValue: UInt16
@@ -71,8 +74,14 @@ public struct TreadmillDataPacket: Equatable, Sendable, Codable {
     /// Flag bits 13-15 (reserved). Their fields cannot be decoded, but since
     /// reserved bits follow every known bit, the known fields remain valid.
     public var unknownFlags: UInt16
-    /// Bytes left over after all flagged fields were read.
+    /// Bytes left over after all flagged fields were read (for a truncated
+    /// packet: the bytes of the incomplete group).
     public var trailingByteCount: Int
+    /// Name of the first flagged field group that did not fit, or nil when the
+    /// packet was complete. Seen when a central with the default 23-byte ATT
+    /// MTU receives a longer notification cut to 20 bytes. Groups before it
+    /// are complete and valid because FTMS fields have a fixed order.
+    public var truncatedGroup: String?
 
     public init(flags: UInt16 = 0) {
         self.flags = flags
@@ -81,42 +90,75 @@ public struct TreadmillDataPacket: Equatable, Sendable, Codable {
     }
 
     public var moreData: Bool { flags & TreadmillDataFlags.moreData.rawValue != 0 }
+
+    /// True when at least one data field was decoded.
+    public var hasAnyDataField: Bool {
+        instantaneousSpeedKmh != nil || averageSpeedKmh != nil || totalDistanceMeters != nil
+            || inclinationPercent != nil || rampAngleDegrees != nil || positiveElevationGainMeters != nil
+            || negativeElevationGainMeters != nil || instantaneousPaceKmPerMin != nil || averagePaceKmPerMin != nil
+            || totalEnergyKcal != nil || energyPerHourKcal != nil || energyPerMinuteKcal != nil
+            || heartRateBpm != nil || metabolicEquivalent != nil || elapsedTimeSeconds != nil
+            || remainingTimeSeconds != nil || forceOnBeltNewtons != nil || powerOutputWatts != nil
+    }
 }
 
 public enum TreadmillDataParser {
+    /// Decodes one notification.
+    ///
+    /// Every flagged field group that is completely present is returned. If
+    /// the packet ends inside a group, decoding stops there and
+    /// `truncatedGroup` names it; the incomplete group is never decoded.
+    /// Throws only for an empty packet or incomplete flags.
     public static func parse(_ bytes: [UInt8]) throws -> TreadmillDataPacket {
         guard !bytes.isEmpty else { throw FTMSParseError.empty }
         var r = ByteReader(bytes)
         let rawFlags = try r.uint16("flags")
-        let flags = TreadmillDataFlags(rawValue: rawFlags)
         var p = TreadmillDataPacket(flags: rawFlags)
+        do {
+            try decodeGroups(TreadmillDataFlags(rawValue: rawFlags), &r, &p)
+        } catch let FTMSParseError.truncated(group, _, _, _) {
+            p.truncatedGroup = group
+        }
+        p.trailingByteCount = r.remaining
+        return p
+    }
 
+    /// Group names (used in `truncatedGroup`) are shared with the Python and Monkey C decoders.
+    private static func decodeGroups(_ flags: TreadmillDataFlags, _ r: inout ByteReader, _ p: inout TreadmillDataPacket) throws {
         if !flags.contains(.moreData) {
+            try r.ensure(2, "instantaneousSpeed")
             p.instantaneousSpeedKmh = Double(try r.uint16("instantaneousSpeed")) / 100.0
         }
         if flags.contains(.averageSpeed) {
+            try r.ensure(2, "averageSpeed")
             p.averageSpeedKmh = Double(try r.uint16("averageSpeed")) / 100.0
         }
         if flags.contains(.totalDistance) {
+            try r.ensure(3, "totalDistance")
             p.totalDistanceMeters = try r.uint24("totalDistance")
         }
         if flags.contains(.inclination) {
+            try r.ensure(4, "inclination")
             let incline = try r.int16("inclination")
             let ramp = try r.int16("rampAngleSetting")
             p.inclinationPercent = incline == Int16.max ? nil : Double(incline) / 10.0
             p.rampAngleDegrees = ramp == Int16.max ? nil : Double(ramp) / 10.0
         }
         if flags.contains(.elevationGain) {
+            try r.ensure(4, "elevationGain")
             p.positiveElevationGainMeters = Double(try r.uint16("positiveElevationGain")) / 10.0
             p.negativeElevationGainMeters = Double(try r.uint16("negativeElevationGain")) / 10.0
         }
         if flags.contains(.instantaneousPace) {
+            try r.ensure(1, "instantaneousPace")
             p.instantaneousPaceKmPerMin = Double(try r.uint8("instantaneousPace")) / 10.0
         }
         if flags.contains(.averagePace) {
+            try r.ensure(1, "averagePace")
             p.averagePaceKmPerMin = Double(try r.uint8("averagePace")) / 10.0
         }
         if flags.contains(.expendedEnergy) {
+            try r.ensure(5, "expendedEnergy")
             let total = try r.uint16("totalEnergy")
             let perHour = try r.uint16("energyPerHour")
             let perMinute = try r.uint8("energyPerMinute")
@@ -125,23 +167,29 @@ public enum TreadmillDataParser {
             p.energyPerMinuteKcal = perMinute == 0xFF ? nil : Int(perMinute)
         }
         if flags.contains(.heartRate) {
+            try r.ensure(1, "heartRate")
             p.heartRateBpm = Int(try r.uint8("heartRate"))
         }
         if flags.contains(.metabolicEquivalent) {
+            try r.ensure(1, "metabolicEquivalent")
             p.metabolicEquivalent = Double(try r.uint8("metabolicEquivalent")) / 10.0
         }
         if flags.contains(.elapsedTime) {
+            try r.ensure(2, "elapsedTime")
             p.elapsedTimeSeconds = Int(try r.uint16("elapsedTime"))
         }
         if flags.contains(.remainingTime) {
+            try r.ensure(2, "remainingTime")
             p.remainingTimeSeconds = Int(try r.uint16("remainingTime"))
         }
         if flags.contains(.forceAndPower) {
-            p.forceOnBeltNewtons = Int(try r.int16("forceOnBelt"))
-            p.powerOutputWatts = Int(try r.int16("powerOutput"))
+            try r.ensure(4, "forceAndPower")
+            // 0x7FFF = not available (sent by the Life Fitness T3 for Force on Belt).
+            let force = try r.int16("forceOnBelt")
+            let power = try r.int16("powerOutput")
+            p.forceOnBeltNewtons = force == Int16.max ? nil : Int(force)
+            p.powerOutputWatts = power == Int16.max ? nil : Int(power)
         }
-        p.trailingByteCount = r.remaining
-        return p
     }
 }
 
@@ -192,7 +240,8 @@ public enum TreadmillDataEncoder {
         if let v = p.elapsedTimeSeconds { w.uint16(UInt16(clamping: v)) }
         if let v = p.remainingTimeSeconds { w.uint16(UInt16(clamping: v)) }
         if f & TreadmillDataFlags.forceAndPower.rawValue != 0 {
-            w.int16(Int16(clamping: p.forceOnBeltNewtons ?? 0)); w.int16(Int16(clamping: p.powerOutputWatts ?? 0))
+            w.int16(p.forceOnBeltNewtons.map { Int16(clamping: $0) } ?? Int16.max)
+            w.int16(p.powerOutputWatts.map { Int16(clamping: $0) } ?? Int16.max)
         }
         return w.bytes
     }

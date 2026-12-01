@@ -17,7 +17,8 @@ UUID_NAMES = {
     "2A00": "Device Name", "2A01": "Appearance", "2A05": "Service Changed", "2A19": "Battery Level",
     "2A24": "Model Number String", "2A25": "Serial Number String", "2A26": "Firmware Revision String",
     "2A27": "Hardware Revision String", "2A28": "Software Revision String", "2A29": "Manufacturer Name String",
-    "2A37": "Heart Rate Measurement", "2A53": "RSC Measurement",
+    "2A37": "Heart Rate Measurement", "2A50": "PnP ID", "2A53": "RSC Measurement",
+    "FE59": "Nordic Secure DFU Service",
     "2ACC": "Fitness Machine Feature", "2ACD": "Treadmill Data", "2ACE": "Cross Trainer Data",
     "2ACF": "Step Climber Data", "2AD0": "Stair Climber Data", "2AD1": "Rower Data",
     "2AD2": "Indoor Bike Data", "2AD3": "Training Status", "2AD4": "Supported Speed Range",
@@ -97,48 +98,77 @@ class _Reader:
         return b[0] | (b[1] << 8) | (b[2] << 16)
 
 
+# (flag bit, group name, group size in bytes). Group names are shared with the
+# Swift and Monkey C decoders and reported in "truncated".
+_GROUPS = [
+    (0, "instantaneousSpeed", 2), (1, "averageSpeed", 2), (2, "totalDistance", 3), (3, "inclination", 4),
+    (4, "elevationGain", 4), (5, "instantaneousPace", 1), (6, "averagePace", 1), (7, "expendedEnergy", 5),
+    (8, "heartRate", 1), (9, "metabolicEquivalent", 1), (10, "elapsedTime", 2), (11, "remainingTime", 2),
+    (12, "forceAndPower", 4),
+]
+
+
+def _decode_group(name: str, r: "_Reader", out: dict) -> None:
+    if name == "instantaneousSpeed":
+        out["instantaneousSpeedKmh"] = r.u16(name) / 100
+    elif name == "averageSpeed":
+        out["averageSpeedKmh"] = r.u16(name) / 100
+    elif name == "totalDistance":
+        out["totalDistanceMeters"] = r.u24(name)
+    elif name == "inclination":
+        incline, ramp = r.s16("inclination"), r.s16("rampAngleSetting")
+        out["inclinationPercent"] = None if incline == 0x7FFF else incline / 10
+        out["rampAngleDegrees"] = None if ramp == 0x7FFF else ramp / 10
+    elif name == "elevationGain":
+        out["positiveElevationGainMeters"] = r.u16("positiveElevationGain") / 10
+        out["negativeElevationGainMeters"] = r.u16("negativeElevationGain") / 10
+    elif name == "instantaneousPace":
+        out["instantaneousPaceKmPerMin"] = r.u8(name) / 10
+    elif name == "averagePace":
+        out["averagePaceKmPerMin"] = r.u8(name) / 10
+    elif name == "expendedEnergy":
+        total, per_hour, per_min = r.u16("totalEnergy"), r.u16("energyPerHour"), r.u8("energyPerMinute")
+        out["totalEnergyKcal"] = None if total == 0xFFFF else total
+        out["energyPerHourKcal"] = None if per_hour == 0xFFFF else per_hour
+        out["energyPerMinuteKcal"] = None if per_min == 0xFF else per_min
+    elif name == "heartRate":
+        out["heartRateBpm"] = r.u8(name)
+    elif name == "metabolicEquivalent":
+        out["metabolicEquivalent"] = r.u8(name) / 10
+    elif name == "elapsedTime":
+        out["elapsedTimeSeconds"] = r.u16(name)
+    elif name == "remainingTime":
+        out["remainingTimeSeconds"] = r.u16(name)
+    elif name == "forceAndPower":
+        force, power = r.s16("forceOnBelt"), r.s16("powerOutput")   # 0x7FFF = not available
+        out["forceOnBeltNewtons"] = None if force == 0x7FFF else force
+        out["powerOutputWatts"] = None if power == 0x7FFF else power
+
+
 def parse_treadmill_data(data: bytes) -> dict:
-    """Decode one Treadmill Data (0x2ACD) notification. Absent fields are None."""
+    """Decode one Treadmill Data (0x2ACD) notification. Absent fields are None.
+
+    Complete leading field groups are always decoded. If the packet ends inside
+    a flagged group, decoding stops and out["truncated"] names that group (it is
+    None for complete packets). Raises FTMSParseError only when the flags
+    themselves are missing.
+    """
     if len(data) == 0:
         raise FTMSParseError("empty", "empty characteristic value")
     r = _Reader(data)
     flags = r.u16("flags")
     out: dict = {name: None for name in TREADMILL_FIELDS}
     out["flags"] = flags
+    out["truncated"] = None
 
-    if not flags & (1 << 0):                      # bit 0 is inverted: 0 => speed present
-        out["instantaneousSpeedKmh"] = r.u16("instantaneousSpeed") / 100
-    if flags & (1 << 1):
-        out["averageSpeedKmh"] = r.u16("averageSpeed") / 100
-    if flags & (1 << 2):
-        out["totalDistanceMeters"] = r.u24("totalDistance")
-    if flags & (1 << 3):
-        incline, ramp = r.s16("inclination"), r.s16("rampAngleSetting")
-        out["inclinationPercent"] = None if incline == 0x7FFF else incline / 10
-        out["rampAngleDegrees"] = None if ramp == 0x7FFF else ramp / 10
-    if flags & (1 << 4):
-        out["positiveElevationGainMeters"] = r.u16("positiveElevationGain") / 10
-        out["negativeElevationGainMeters"] = r.u16("negativeElevationGain") / 10
-    if flags & (1 << 5):
-        out["instantaneousPaceKmPerMin"] = r.u8("instantaneousPace") / 10
-    if flags & (1 << 6):
-        out["averagePaceKmPerMin"] = r.u8("averagePace") / 10
-    if flags & (1 << 7):
-        total, per_hour, per_min = r.u16("totalEnergy"), r.u16("energyPerHour"), r.u8("energyPerMinute")
-        out["totalEnergyKcal"] = None if total == 0xFFFF else total
-        out["energyPerHourKcal"] = None if per_hour == 0xFFFF else per_hour
-        out["energyPerMinuteKcal"] = None if per_min == 0xFF else per_min
-    if flags & (1 << 8):
-        out["heartRateBpm"] = r.u8("heartRate")
-    if flags & (1 << 9):
-        out["metabolicEquivalent"] = r.u8("metabolicEquivalent") / 10
-    if flags & (1 << 10):
-        out["elapsedTimeSeconds"] = r.u16("elapsedTime")
-    if flags & (1 << 11):
-        out["remainingTimeSeconds"] = r.u16("remainingTime")
-    if flags & (1 << 12):
-        out["forceOnBeltNewtons"] = r.s16("forceOnBelt")
-        out["powerOutputWatts"] = r.s16("powerOutput")
+    for bit, name, size in _GROUPS:
+        present = not flags & 1 if bit == 0 else bool(flags & (1 << bit))   # bit 0 is inverted
+        if not present:
+            continue
+        if r.remaining < size:
+            out["truncated"] = name
+            break
+        _decode_group(name, r, out)
 
     out["unknownFlags"] = flags & ~KNOWN_FLAGS_MASK & 0xFFFF
     out["trailingByteCount"] = r.remaining
@@ -236,6 +266,8 @@ def describe(uuid: str, data: bytes) -> str | None:
                 parts.append(f"unknownFlags=0x{p['unknownFlags']:04X}")
             if p["trailingByteCount"]:
                 parts.append(f"trailingBytes={p['trailingByteCount']}")
+            if p["truncated"]:
+                parts.append(f"TRUNCATED at {p['truncated']} ({len(data)} bytes)")
             return " ".join(parts)
         if u == "2ACC":
             f = parse_features(data)

@@ -163,6 +163,7 @@ public enum CharacteristicDecoder {
                 if p.moreData { parts.append("moreData") }
                 if p.unknownFlags != 0 { parts.append(String(format: "unknownFlags=0x%04X", p.unknownFlags)) }
                 if p.trailingByteCount > 0 { parts.append("trailingBytes=\(p.trailingByteCount)") }
+                if let g = p.truncatedGroup { parts.append("TRUNCATED at \(g) (\(bytes.count) bytes)") }
                 return parts.joined(separator: " ")
             case GATTUUID.fitnessMachineFeature:
                 let f = try FitnessMachineFeatures.parse(bytes)
@@ -186,6 +187,22 @@ public enum CharacteristicDecoder {
             }
         } catch {
             return "DECODE ERROR: \(error)"
+        }
+    }
+}
+
+/// Privacy for exports that may be shared publicly.
+public enum DiagnosticPrivacy {
+    /// Replaces scan-log messages about devices that are not part of the export
+    /// (neighbours' phones, lights, medical devices…). Messages mention a device's
+    /// identifier, so any "discovered …" message without an exported ID is redacted.
+    public static func redactScanEvents(_ events: [DiagnosticEvent], keepingDeviceIDs ids: Set<String>) -> [DiagnosticEvent] {
+        events.map { event in
+            guard event.kind == .scan, let message = event.message, message.hasPrefix("discovered "),
+                  !ids.contains(where: { message.contains($0) }) else { return event }
+            var redacted = event
+            redacted.message = "discovered a non-FTMS device (details omitted from export)"
+            return redacted
         }
     }
 }

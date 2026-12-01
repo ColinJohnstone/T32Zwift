@@ -80,6 +80,8 @@ public enum GATTUUID {
         "2A01": "Appearance",
         "2A05": "Service Changed",
         "2A19": "Battery Level",
+        "2A50": "PnP ID",
+        "FE59": "Nordic Secure DFU Service",
         "2A37": "Heart Rate Measurement",
     ]
 

@@ -25,6 +25,8 @@
 | `Failed: FTMS service not found` / `0x2ACD missing` | Connected device is not an FTMS treadmill. Run the Mac capture (LOCAL_TESTING step 2). |
 | `Subscribe failed` / `Subscribe timeout` | The CCCD write was refused, for example if the treadmill requires bonding. Note the status code from Diagnostics and send it. |
 | `NO DATA` (red) | Connected but no packet for 3 s. After 15 s the app drops the link and reconnects. |
+| Diagnostics `Pkts ok/bad/cut` shows **cut** > 0, `Len: 20` | The watch's Bluetooth link carries 20-byte notifications and the T3's 31-byte records arrive truncated. Speed, distance and incline are still decoded; elapsed time is calculated on the watch. Nothing to fix. |
+| `Searching...` forever, Diagnostics `Seen n (cand 0)` | Nothing looked like a treadmill. Check `Names:` for "Treadmill". If it's missing, the console is asleep or another app is connected to it. |
 | Values show `--` | Data is stale or not reported; this is deliberate. |
 | Compiler errors on first build | Expected: the watch app could not be compiled in the cloud. Copy everything from VS Code's **Problems** and **Output** panels and send it. |
 | Simulator shows nothing over BLE | The simulator needs extra BLE hardware; use **Demo data** instead. |

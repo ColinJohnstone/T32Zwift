@@ -6,7 +6,7 @@ import T3Core
 import UniformTypeIdentifiers
 
 enum AppInfo {
-    static let version = "0.1.0"
+    static let version = "0.2.0"
 }
 
 enum SettingsKey {
@@ -130,6 +130,14 @@ final class AppModel: ObservableObject {
             switch event {
             case let .packetRejected(reason):
                 record(.error, characteristic: GATTUUID.treadmillData, bytes: bytes, message: "packet rejected: \(reason)")
+            case let .packetTruncated(group):
+                // Logged once per session: a 20-byte limit would truncate every packet.
+                if engine.statistics.packetsTruncated == 1 {
+                    record(.error, characteristic: GATTUUID.treadmillData, bytes: bytes,
+                           message: "packet truncated at \(group) (\(bytes.count) bytes) – using the complete fields; further truncations are counted, not logged")
+                }
+            case let .reportedDistanceIgnored(detail):
+                record(.info, message: "showing calculated distance: \(detail)")
             case let .implausibleField(field):
                 record(.error, characteristic: GATTUUID.treadmillData, bytes: bytes, message: "implausible value dropped: \(field)")
             case .sessionReset:
@@ -174,8 +182,9 @@ final class AppModel: ObservableObject {
         let allDevices = defaults.bool(forKey: SettingsKey.exportAllScannedDevices)
         // By default only FTMS advertisers and the connected device are exported, so a
         // capture shared publicly does not list neighbours' phones and headphones.
-        let devices = bluetooth.devices.filter { allDevices || $0.advertisement.advertisesFTMS || $0.id == connected?.id }
-        let hidden = bluetooth.devices.count - devices.count
+        let current = bluetooth.currentDevices()
+        let devices = current.filter { allDevices || $0.advertisement.advertisesFTMS || $0.id == connected?.id }
+        let hidden = current.count - devices.count
         return DiagnosticExport(
             appVersion: AppInfo.version,
             exportedAt: Date(),
@@ -184,7 +193,8 @@ final class AppModel: ObservableObject {
             notes: hidden > 0 ? "\(hidden) non-FTMS device(s) omitted from export" : nil,
             devices: devices,
             connectedDevice: connected,
-            events: recorder.events)
+            events: allDevices ? recorder.events
+                : DiagnosticPrivacy.redactScanEvents(recorder.events, keepingDeviceIDs: Set(devices.map(\.id))))
     }
 
     func exportJSON() {

@@ -3,29 +3,38 @@ import Toybox.Lang;
 // Display state built from decoded Treadmill Data packets. Mirrors the rules of
 // macOS/T3GarminBridge/Services/MetricsEngine.swift:
 //  * latest value wins per field (FTMS may split a record over notifications)
-//  * treadmill-reported distance is preferred; integration only if never reported
+//  * truncated packets are used for their complete leading fields
+//  * treadmill-reported distance is preferred; speed is always integrated too,
+//    and the integrated (calculated) distance is shown if the treadmill never
+//    reports distance or its distance never moves
 //  * pace is calculated from speed; incline only when the treadmill reports it
 //  * values older than STALE_MS are stale and must not be shown as current
 class TreadmillMetrics {
     const STALE_MS = 3000;
     const MAX_INTEGRATION_GAP_MS = 5000;
     const MIN_SPEED_FOR_PACE_KMH = 1.0;
+    const STUCK_DISTANCE_M = 250.0;
 
     var speedKmh = null;            // Float or null
     var distanceM = null;           // Float or null
     var distanceIsCalculated = false;
+    var distanceIgnored = false;    // treadmill distance never moved; showing calculated
     var inclinePct = null;          // Float or null
     var elapsedS = null;            // Number or null
     var elapsedIsCalculated = false;
     var lastUpdateMs = null;        // Number or null (System.getTimer)
     var packetsOk = 0;
     var packetsRejected = 0;
+    var packetsTruncated = 0;
     var sessionResets = 0;
     var lastHex = "";
+    var lastLen = 0;
     var lastFlags = null;
+    var lastTruncated = null;       // name of the first group that did not fit
 
-    hidden var _reportedDistance = false;
     hidden var _lastReportedDistance = null;
+    hidden var _reportedAtStart = null;
+    hidden var _reportedIncreased = false;
     hidden var _reportedElapsed = false;
     hidden var _integratedM = 0.0;
     hidden var _lastSpeedMs = null;
@@ -37,36 +46,43 @@ class TreadmillMetrics {
 
     function reset() as Void {
         speedKmh = null;
-        distanceM = null;
-        distanceIsCalculated = false;
         inclinePct = null;
-        elapsedS = null;
-        elapsedIsCalculated = false;
         lastUpdateMs = null;
         lastHex = "";
+        lastLen = 0;
         lastFlags = null;
+        lastTruncated = null;
         resetSession();
     }
 
     hidden function resetSession() as Void {
-        _reportedDistance = false;
         _lastReportedDistance = null;
+        _reportedAtStart = null;
+        _reportedIncreased = false;
         _reportedElapsed = false;
         _integratedM = 0.0;
         _lastSpeedMs = null;
         _lastSpeed = null;
         _movingSinceMs = null;
         distanceM = null;
+        distanceIsCalculated = false;
+        distanceIgnored = false;
         elapsedS = null;
+        elapsedIsCalculated = false;
     }
 
-    // Returns true if the packet decoded.
+    // Returns true if the packet contributed data.
     function ingest(bytes as ByteArray, nowMs as Number) as Boolean {
         lastHex = FtmsDecoder.toHex(bytes);
+        lastLen = bytes.size();
         var p = FtmsDecoder.parseTreadmillData(bytes);
-        if (p == null) {
+        if (p == null || (p.hasKey("truncated") && !FtmsDecoder.hasDataField(p))) {
             packetsRejected++;
             return false;
+        }
+        if (p.hasKey("truncated")) {
+            packetsTruncated++;
+            lastTruncated = p["truncated"];
         }
         packetsOk++;
         lastFlags = p["flags"];
@@ -85,11 +101,16 @@ class TreadmillMetrics {
         }
 
         if (p.hasKey("totalDistanceMeters")) {
-            _reportedDistance = true;
-            _lastReportedDistance = p["totalDistanceMeters"];
-            distanceM = p["totalDistanceMeters"].toFloat();
-            distanceIsCalculated = false;
+            var d = p["totalDistanceMeters"];
+            if (_reportedAtStart == null) {
+                _reportedAtStart = d;
+            }
+            if (d > _reportedAtStart) {
+                _reportedIncreased = true;
+            }
+            _lastReportedDistance = d;
         }
+        updateDisplayedDistance();
 
         if (p.hasKey("inclinationPercent")) {
             var inc = p["inclinationPercent"];
@@ -116,18 +137,30 @@ class TreadmillMetrics {
         if (s > 0 && _movingSinceMs == null) {
             _movingSinceMs = nowMs;
         }
-        if (!_reportedDistance) {
-            if (_lastSpeedMs != null) {
-                var dt = nowMs - _lastSpeedMs;
-                if (dt > 0 && dt <= MAX_INTEGRATION_GAP_MS) {
-                    _integratedM += (_lastSpeed + s) / 2.0 / 3.6 * dt / 1000.0;
-                }
+        if (_lastSpeedMs != null) {
+            var dt = nowMs - _lastSpeedMs;
+            if (dt > 0 && dt <= MAX_INTEGRATION_GAP_MS) {
+                _integratedM += (_lastSpeed + s) / 2.0 / 3.6 * dt / 1000.0;
             }
-            distanceM = _integratedM;
-            distanceIsCalculated = true;
         }
         _lastSpeedMs = nowMs;
         _lastSpeed = s;
+    }
+
+    hidden function updateDisplayedDistance() as Void {
+        if (_lastReportedDistance != null && !distanceIgnored) {
+            if (!_reportedIncreased && _integratedM > STUCK_DISTANCE_M) {
+                distanceIgnored = true;
+            } else {
+                distanceM = _lastReportedDistance.toFloat();
+                distanceIsCalculated = false;
+                return;
+            }
+        }
+        if (_lastSpeedMs != null) {
+            distanceM = _integratedM;
+            distanceIsCalculated = true;
+        }
     }
 
     function isStale(nowMs as Number) as Boolean {

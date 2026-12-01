@@ -143,6 +143,66 @@ final class MetricsEngineTests: XCTestCase {
         XCTAssertEqual(e.statistics.sessionResets, 1)
     }
 
+    func testTruncatedT3PacketIsUsedForItsCompleteFields() {
+        var e = MetricsEngine()
+        // First 20 bytes of a real T3 notification (31 bytes on a large-MTU link).
+        let events = e.ingest(raw: bytes("BE17E10000000000000000FF7F00000000000100"), at: .t0)
+        XCTAssertEqual(events, [.packetTruncated("expendedEnergy")])
+        XCTAssertEqual(e.statistics.packetsTruncated, 1)
+        XCTAssertEqual(e.statistics.packetsRejected, 0)
+        let m = e.snapshot(at: .t0, connectionState: .streaming)
+        XCTAssertEqual(m.instantaneousSpeedKmh, .measured(2.25))
+        XCTAssertEqual(m.inclinePercent, .measured(0.0))
+        // Elapsed time was in the truncated part, so it is calculated from first belt movement.
+        XCTAssertEqual(m.elapsedTimeSeconds, .calculated(0))
+    }
+
+    func testRealT3PacketDecodesAndForceSentinelIsIgnored() throws {
+        let p = try TreadmillDataParser.parse(bytes("BE17E10000000000000000FF7F00000000000100FFFFFF00141E00FF7F0000"))
+        XCTAssertNil(p.truncatedGroup)
+        XCTAssertNil(p.forceOnBeltNewtons, "0x7FFF = not available")
+        XCTAssertNil(p.rampAngleDegrees)
+        XCTAssertEqual(p.elapsedTimeSeconds, 30)
+        XCTAssertEqual(p.metabolicEquivalent, 2.0)
+    }
+
+    func testStuckReportedDistanceIsReplacedByCalculatedDistance() {
+        var e = MetricsEngine()
+        var ignoredEvents = 0
+        for s in 0 ... 120 { // 10 km/h for 2 minutes = 333 m, treadmill keeps saying 0 m
+            for event in e.ingest(packet(speed: 10, distance: 0, elapsed: s), at: .t0.plus(Double(s))) {
+                if case .reportedDistanceIgnored = event { ignoredEvents += 1 }
+            }
+        }
+        XCTAssertEqual(ignoredEvents, 1, "reported once")
+        XCTAssertTrue(e.reportedDistanceIgnored)
+        let d = e.snapshot(at: .t0.plus(120), connectionState: .streaming).totalDistanceMeters
+        XCTAssertEqual(d?.source, .calculated)
+        XCTAssertEqual(d!.value, 10 / 3.6 * 120, accuracy: 0.01)
+    }
+
+    func testCoarseDistanceStepsAreStillTrusted() {
+        // Console counting in 0.01 mi (16 m) steps: lags integration, but does move.
+        var e = MetricsEngine()
+        for s in 0 ... 300 {
+            let integrated = 10 / 3.6 * Double(s)
+            let reported = UInt32((integrated / 16.09344).rounded(.down) * 16.09344)
+            e.ingest(packet(speed: 10, distance: reported, elapsed: s), at: .t0.plus(Double(s)))
+        }
+        XCTAssertFalse(e.reportedDistanceIgnored)
+        XCTAssertEqual(e.snapshot(at: .t0.plus(300), connectionState: .streaming).totalDistanceMeters?.source, .measured)
+    }
+
+    func testReportedAverageSpeedOfZeroIsIgnored() {
+        var e = MetricsEngine()
+        var p = packet(speed: 12, distance: 1000, elapsed: 300)
+        p.averageSpeedKmh = 0 // the T3 sends 0
+        e.ingest(p, at: .t0)
+        let avg = e.snapshot(at: .t0, connectionState: .streaming).averageSpeedKmh
+        XCTAssertEqual(avg?.source, .calculated)
+        XCTAssertEqual(avg!.value, 12, accuracy: 1e-9)
+    }
+
     func testAverageSpeedCalculatedWhenNotReported() {
         var e = MetricsEngine()
         e.ingest(packet(speed: 12, distance: 1000, elapsed: 300), at: .t0)
