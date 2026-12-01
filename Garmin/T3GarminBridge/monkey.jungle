@@ -1,0 +1,5 @@
+project.manifest = manifest.xml
+
+# Unit tests live in tests/ and are annotated (:test), so they are stripped
+# from normal builds and only compiled with `monkeyc --unit-test`.
+base.sourcePath = source;tests

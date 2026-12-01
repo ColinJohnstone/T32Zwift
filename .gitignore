@@ -1,0 +1,32 @@
+# Swift / Xcode
+.build/
+.swiftpm/
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+Package.resolved
+
+# Connect IQ build output
+Garmin/**/bin/
+*.prg
+*.iq
+*.prg.debug.xml
+
+# NEVER commit your Connect IQ developer key
+developer_key*
+*.der
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Local scratch
+.interop-export.json
+DiagnosticCaptures/private/

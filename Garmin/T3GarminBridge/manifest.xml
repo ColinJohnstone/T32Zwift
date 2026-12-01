@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+  T3 Garmin Bridge - Connect IQ watch app.
+  Target: Forerunner 970 (product id "fr970"). BLE central requires API level 3.1.0+.
+  Permission BluetoothLowEnergy is required for Toybox.BluetoothLowEnergy.
+-->
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application id="6a2cbceb19474561b2f409b43e7c75d8" type="watch-app" name="@Strings.AppName" entry="T3BridgeApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.1.0">
+        <iq:products>
+            <iq:product id="fr970"/>
+        </iq:products>
+        <iq:permissions>
+            <iq:uses-permission id="BluetoothLowEnergy"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

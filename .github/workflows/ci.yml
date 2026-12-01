@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Platform-independent core + tools. Mirrors what runs in the cloud dev container.
+  core-linux:
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        run: apt-get update -qq && apt-get install -y -qq python3 > /dev/null
+
+      - name: Swift core tests (T3Core on Linux)
+        working-directory: macOS/T3GarminBridge
+        env:
+          T3_INTEROP_EXPORT: ${{ github.workspace }}/interop-export.json
+        run: swift test
+
+      - name: Python tool tests (reference decoder, mock treadmill, analyser)
+        run: python3 -m unittest discover -s Tools/tests -v
+
+      - name: Swift export -> Python analyser interop
+        run: python3 Tools/Diagnostics/analyze_export.py interop-export.json
+
+      - name: Monkey C fixture vectors are up to date
+        run: python3 Tools/PacketDecoder/generate_monkeyc_fixtures.py --check
+
+      - name: Read-only safety check
+        run: |
+          # The Mac app must never write characteristic values to the treadmill.
+          if grep -rnE '\.writeValue\(' macOS/; then
+            echo "::error::CBPeripheral.writeValue call found - the app must stay read-only"; exit 1
+          fi
+          # The watch app may only write the CCCD 'enable notifications' value.
+          if grep -rn 'requestWrite(' Garmin/T3GarminBridge/source | grep -v 'requestWrite(\[0x01, 0x00\]b)'; then
+            echo "::error::unexpected requestWrite in the Garmin app"; exit 1
+          fi
+          echo "read-only checks passed"
+
+  # Full macOS build: CoreBluetooth layer + SwiftUI app. Cannot run in the Linux cloud container.
+  macos-app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Test (macOS)
+        working-directory: macOS/T3GarminBridge
+        run: swift test
+
+      - name: Build app bundle
+        working-directory: macOS/T3GarminBridge
+        run: ./Scripts/build-app.sh release
+
+      - name: Package (tar keeps the executable bit)
+        working-directory: macOS/T3GarminBridge/build
+        run: tar -czf T3GarminBridge-macOS.tar.gz "T3 Garmin Bridge.app"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: T3GarminBridge-macOS
+          path: macOS/T3GarminBridge/build/T3GarminBridge-macOS.tar.gz
+          retention-days: 30
+
+  # The Connect IQ SDK requires a Garmin developer account and device files
+  # downloaded through the SDK Manager, so the watch app is built locally.
+  # See Documentation/LOCAL_TESTING.md.
