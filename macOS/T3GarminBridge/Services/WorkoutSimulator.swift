@@ -21,6 +21,11 @@ public struct WorkoutProfile: Equatable, Sendable, Codable {
     public var name: String
     public var segments: [WorkoutSegment]
 
+    public init(name: String, segments: [WorkoutSegment]) {
+        self.name = name
+        self.segments = segments
+    }
+
     public var durationSeconds: Int { segments.reduce(0) { $0 + $1.durationSeconds } }
 
     public func segment(at second: Int) -> WorkoutSegment? {

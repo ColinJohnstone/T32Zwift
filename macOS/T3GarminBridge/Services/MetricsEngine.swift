@@ -25,6 +25,10 @@ public struct MetricsStatistics: Equatable, Sendable, Codable {
     public var packetsRejected = 0
     public var implausibleFields = 0
     public var sessionResets = 0
+
+    /// Explicitly public: the synthesized memberwise init is internal, which
+    /// left only `init(from:)` visible to the app module.
+    public init() {}
 }
 
 /// Turns a stream of decoded Treadmill Data packets into display metrics.
