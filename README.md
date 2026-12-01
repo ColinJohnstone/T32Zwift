@@ -12,11 +12,11 @@ discovery, diagnostics and protocol testing.
 
 | Part | State | Verified how |
 |---|---|---|
-| FTMS decoder (Swift `T3Core`) | ✅ implemented | 59 XCTest tests on Linux (cloud) |
+| FTMS decoder (Swift `T3Core`) | ✅ implemented | 59 XCTest tests, passing on Linux (cloud) and macOS (CI) |
 | Reference decoder + tools (Python) | ✅ implemented | 10 unit tests; cross-checked against the same fixtures |
 | Connection state machine (timeouts, backoff, staleness) | ✅ implemented | unit tests, incl. simulated interruptions |
 | 30-minute workout simulator / mock treadmill | ✅ implemented | unit tests |
-| macOS app (CoreBluetooth + SwiftUI) | ✅ written, ⏳ **not yet compiled** | needs macOS: GitHub Actions `macos-app` job or your Mac |
+| macOS app (CoreBluetooth + SwiftUI) | ✅ builds in CI (macOS 15, Swift 6.1, no warnings), ⏳ **not yet run with Bluetooth** | download the CI artifact or build on your Mac |
 | Garmin Connect IQ app (proof of concept + dashboard) | ✅ written, ⏳ **not yet compiled** | needs Connect IQ SDK on your Mac |
 | T3 actually speaks FTMS | ❓ **unknown** | needs a capture from the real treadmill |
 | Forerunner 970 can connect to the T3 directly | ❓ **unknown** | needs the watch + treadmill test |

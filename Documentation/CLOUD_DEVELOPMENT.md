@@ -51,5 +51,5 @@ python3 Tools/PacketDecoder/generate_monkeyc_fixtures.py --check
 
 ## Known build limitations
 
-- The macOS UI code has never been compiled by me in this environment. The `macos-app` CI job is the first compiler to see it; expect a fix-up round if it reports errors.
+- The macOS app cannot be compiled in this Linux container. The `macos-app` CI job compiles it on every push (first build needed one fix: a missing public initializer). It has not yet been run against real Bluetooth hardware.
 - The Garmin code has never been compiled. The first local `monkeyc` run will surface any API signature mismatches; send the compiler output back.
