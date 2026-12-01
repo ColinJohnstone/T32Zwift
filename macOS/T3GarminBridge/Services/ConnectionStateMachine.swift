@@ -58,6 +58,10 @@ public struct ConnectionStateMachine: Sendable {
         public var reconnectMaxDelay: Double = 30
         /// 0 = retry forever.
         public var maxReconnectAttempts = 0
+        /// When a device has no Treadmill Data characteristic, stay connected
+        /// and subscribe to every notifying characteristic (diagnostics)
+        /// instead of disconnecting. Used by the Mac app; never retries.
+        public var inspectDevicesWithoutTreadmillData = false
 
         public init() {}
     }
@@ -123,6 +127,12 @@ public struct ConnectionStateMachine: Sendable {
 
         case let (.servicesDiscovered(hasTreadmillData), .discoveringServices):
             guard hasTreadmillData else {
+                if configuration.inspectDevicesWithoutTreadmillData {
+                    // Keep the link so vendor notifications can be captured; no reconnect loop.
+                    active = false
+                    state = .inspecting
+                    return [.cancelTimer, .subscribe]
+                }
                 // Not an FTMS treadmill (or proprietary protocol). Do not retry blindly.
                 active = false
                 let id = connectedDeviceID

@@ -128,6 +128,31 @@ final class ConnectionStateMachineTests: XCTestCase {
         XCTAssertEqual(m.handle(.disconnected(reason: nil)), [])
     }
 
+    func testDeviceWithoutTreadmillDataIsInspectedWhenEnabled() {
+        var c = M.Configuration(); c.inspectDevicesWithoutTreadmillData = true
+        var m = M(configuration: c)
+        m.handle(.start(targetID: "X"))
+        m.handle(.discovered(deviceID: "X", advertisesTreadmill: false))
+        m.handle(.connected)
+        XCTAssertEqual(m.handle(.servicesDiscovered(hasTreadmillData: false)), [.cancelTimer, .subscribe])
+        XCTAssertEqual(m.state, .inspecting)
+        XCTAssertFalse(m.state.isLive)
+        XCTAssertEqual(m.handle(.dataReceived), [], "vendor data does not make it 'streaming'")
+        XCTAssertEqual(m.state, .inspecting)
+        XCTAssertEqual(m.handle(.disconnected(reason: nil)), [], "no reconnect loop while inspecting")
+        XCTAssertEqual(m.state, .idle)
+    }
+
+    func testStopWhileInspectingCancelsConnection() {
+        var c = M.Configuration(); c.inspectDevicesWithoutTreadmillData = true
+        var m = M(configuration: c)
+        m.handle(.start(targetID: "X"))
+        m.handle(.discovered(deviceID: "X", advertisesTreadmill: false))
+        m.handle(.connected)
+        m.handle(.servicesDiscovered(hasTreadmillData: false))
+        XCTAssertEqual(m.handle(.stop), [.cancelTimer, .stopScan, .cancelConnection(deviceID: "X")])
+    }
+
     func testStaleTimerKindsAreIgnored() {
         var m = connectedMachine()
         XCTAssertEqual(m.handle(.timerFired(.connect)), [])

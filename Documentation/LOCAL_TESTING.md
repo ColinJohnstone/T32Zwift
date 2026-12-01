@@ -1,76 +1,144 @@
-# Local hardware testing
+# Step-by-step: Mac, treadmill and watch
 
-Work through the steps in order. Each step has an exact procedure and the
-result to send back.
+Do the parts in order. Part 2 (the treadmill capture) is the most important:
+it tells us whether the T3 speaks standard FTMS, and everything else depends on that.
 
-**Before every treadmill test:** close Zwift on every device (or turn off
-Bluetooth on the phone or tablet running it). An FTMS treadmill usually accepts
-one Bluetooth connection at a time, and an existing connection also stops it
-advertising.
+| Part | What | Time | Needs |
+|---|---|---|---|
+| 1 | Get the Mac app running | 15 min | Mac |
+| 2 | Capture the treadmill's Bluetooth data | 25 min | Mac + treadmill |
+| 3 | Send me the results | 5 min | |
+| 4 | Quick native check on the watch | 2 min | watch + treadmill |
+| 5 | Install the Garmin tools, build the watch app | 45 min, once | Mac + Garmin account |
+| 6 | Test the watch app (demo → simulated treadmill → real T3) | 30 min | Mac + watch + treadmill |
+
+**Safety:** keep the Mac off the treadmill on a stable surface. Change speed
+and incline only with the console. Don't touch the laptop while the belt is
+moving. Keep the safety key clipped on. Walking speeds are fine for every test.
 
 ---
 
-## 0. Quick native check (2 minutes, optional but valuable)
+## Part 1: Get the Mac app running
 
-Treadmill console awake, Zwift closed. On the FR970: **Settings → Sensors &
-Accessories → Add New → Search All**.
+1. On your Mac, sign in to GitHub and open **https://github.com/ColinJohnstone/T32Zwift/actions**.
+2. Click the newest **CI** run with a green ✓.
+3. Scroll to **Artifacts** and click **T3GarminBridge-macOS**. A zip downloads.
+4. In **Downloads**, double-click the zip (Safari may already have unzipped it), then double-click **T3GarminBridge-macOS.tar.gz**. **T3 Garmin Bridge.app** appears.
+5. Allow the app to open. It is not notarized by Apple, so macOS blocks it the first time.
+   - **Easiest:** open **Terminal** (⌘-Space, type *Terminal*), type `xattr -dr com.apple.quarantine ` (with a space at the end), drag the app onto the Terminal window, and press **Return**.
+   - **Without Terminal (macOS 15):** double-click the app, then **Done**, then **System Settings → Privacy & Security**, scroll down, then **Open Anyway** and confirm.
+   - **Without Terminal (macOS 13/14):** right-click the app, then **Open → Open**.
+6. Optional: drag the app into **Applications**. Then open it.
+7. Click **Allow** when it asks to use Bluetooth. If you missed it: **System Settings → Privacy & Security → Bluetooth**, turn on *T3 Garmin Bridge*, reopen the app.
+8. **Smoke test:** sidebar **Dashboard → Run simulator**. Pace, speed, distance, incline and time should update every second under a purple *SIMULATED* banner. Click **Stop simulator**.
+9. **Quit the app (⌘Q)** so the real capture starts clean.
 
-Report: is the T3 offered, and as what type? (If Garmin pairs it natively, the
-native activity may be able to record it.)
+> Building from source instead (developers): install Xcode Command Line Tools
+> (`xcode-select --install`), then `git clone https://github.com/ColinJohnstone/T32Zwift.git`,
+> `cd T32Zwift/macOS/T3GarminBridge`, `./Scripts/build-app.sh`, `open "build/T3 Garmin Bridge.app"`.
+> (`swift test` additionally needs the full Xcode app.)
 
-## 1. Mac app smoke test (no treadmill needed)
+## Part 2: Capture the treadmill (most important)
 
-1. Install the app ([INSTALLATION.md](INSTALLATION.md)) and launch it. Allow Bluetooth.
-2. **Dashboard → Run simulator.** Pace, speed, distance, incline and elapsed should update every second under a purple SIMULATED banner.
-3. **Discovery → Scan for devices.** Nearby BLE devices appear.
-4. **Diagnostics** shows events; **Export JSON** saves a file.
+**Before you start**
 
-Report: does it build and launch, does the simulator run, any crash or odd UI (screenshots welcome).
+- Quit **Zwift**, and turn **Bluetooth off** on the phone, tablet or Apple TV that runs it. The treadmill accepts one connection at a time and is invisible while something is connected.
+- Put the Mac within about 3 m of the console, plugged in.
+- Wake the T3 console. Safety key on, belt stopped.
 
-## 2. First treadmill capture (the key step)
+**Capture**
 
-Goal: learn exactly what the T3 advertises, which GATT services it has, and
-what it sends.
+1. Open **T3 Garmin Bridge**. In **Settings**, check that *Diagnostic logging* and *Subscribe to all notifying characteristics* are **on** (they are by default).
+2. **Diagnostics → Clear log.**
+3. **Discovery → Scan for devices.** Wait 20–30 seconds.
+4. Find the treadmill. It will have a green **FTMS treadmill** badge, a Life Fitness / Track Connect-like name, or the strongest signal (most bars). Tick **FTMS only** to filter the list.
+   - Not there? Press **Go / Quick Start** on the console and scan again.
+   - Nothing has an FTMS badge? Untick *FTMS only* and pick the strongest unknown device near the console. Still continue.
+   - Take a screenshot of the list (⌘⇧3).
+5. Select it, then **Connect & inspect GATT**. Wait about 10 seconds; the GATT service list fills in.
+   - Expected status: **Connected – waiting for data**, which becomes **Connected** when data flows.
+   - **Connected – inspecting (not a standard FTMS treadmill)** is also fine. Carry on; the app records the treadmill's own data format.
+   - Screenshot the right-hand panel.
+6. Step onto the treadmill and run this protocol, about **60 seconds per step**, using the console:
 
-1. Wake the T3 console. Belt stopped, safety key in.
-2. Mac app → **Settings**: *Diagnostic logging* ON, *Subscribe to all notifying characteristics* ON.
-3. **Diagnostics → Clear log.**
-4. **Discovery → Scan for devices** for 20 seconds. Select the device that looks like the treadmill: an "FTMS treadmill" badge, a Life Fitness name, or the strongest signal near the console.
-   - If no device shows FTMS, still select the most likely one; vendor services are captured too.
-5. **Connect & inspect GATT.** Wait until the GATT tree fills in and the status reads *Connected – waiting for data* or *Connected*.
-6. Treadmill protocol. Start the belt and hold each step for **60 seconds**:
    | Step | Speed | Incline |
    |---|---|---|
-   | 1 | 3.0 km/h | 0 % |
-   | 2 | 6.0 km/h | 0 % |
-   | 3 | 9.0 km/h | 0 % |
-   | 4 | 9.0 km/h | 2 % |
-   | 5 | 9.0 km/h | 5 % |
-   | 6 | 9.0 km/h | 0 % |
-   | 7 | pause the treadmill 20 s, resume 30 s, then stop |
+   | 1 | ≈ 3 km/h (2 mph) | 0 % |
+   | 2 | ≈ 6 km/h (3.5 mph) | 0 % |
+   | 3 | ≈ 9 km/h (5.5 mph) | 0 % |
+   | 4 | same speed | 2 % |
+   | 5 | same speed | 5 % |
+   | 6 | same speed | 0 % |
+   | 7 | **Pause** 20 s → **Resume** 30 s → **Stop / end workout** | |
 
-   Use any speeds you are comfortable with; just note what you used. Walking is fine.
-7. At the end, note the **console's distance and time** (a phone photo is ideal).
-8. **Diagnostics → Export JSON** and **Export CSV.**
-9. Send back the JSON and CSV (attach to the Claude session, or commit to `DiagnosticCaptures/`; check the privacy note there), your speed/incline steps, and the console distance/time.
+   Write down the exact values you used, and roughly what time you started.
+7. Photograph the console's **distance and time** at the end.
+8. **Diagnostics → Export JSON**, save to Desktop. Then **Export CSV**.
+9. **Dashboard → Disconnect**, then quit the app.
 
-What I will do with it: run `Tools/Diagnostics/analyze_export.py`, confirm or
-refute FTMS, fill in BLUETOOTH_PROTOCOL.md, add real packets as regression
-fixtures, and check our distance against the console's.
+## Part 3: Send me the results
 
-## 3. Garmin proof of concept
+- **Upload to GitHub:** open https://github.com/ColinJohnstone/T32Zwift/tree/main/DiagnosticCaptures → **Add file → Upload files** → drag in the JSON and CSV → **Commit changes**. The repo is public, but the files contain only the treadmill's Bluetooth data. The app leaves out serial numbers, your Mac's name, and nearby phones and headphones.
+- Or attach the files in the Claude chat.
+- Also tell me: the speeds and inclines you used, the console distance and time (photo), the screenshots, and anything odd.
 
-Prerequisite: step 2 shows a standard FTMS treadmill (0x1826/0x2ACD). If it
-does not, wait for the adapter work.
+I then run `Tools/Diagnostics/analyze_export.py`, confirm (or rule out) FTMS,
+check our distance against the console's, and turn real packets into test fixtures.
 
-1. Build and install the watch app ([INSTALLATION.md](INSTALLATION.md#garmin-connect-iq-app)).
-2. **Quit the Mac app** (or Disconnect) and close Zwift.
-3. Wake the treadmill console. Start **T3 Bridge** on the watch, standing next to the console.
-4. Watch the status line at the top. Expected sequence: `Starting BLE...` → `Searching...` → `Connecting...` → `Subscribing...` → `Waiting for data` → the device name (green).
-5. Start the belt at a known speed. Pace and speed should appear and match the console.
-6. Long-press **UP** (menu) → **Diagnostics**. Note *State, Seen (FTMS n), Packets ok/bad, Flags, Last, Event*.
+## Part 4: Quick native check on the watch (2 minutes)
 
-Record and send back:
+With Zwift and the Mac app closed and the console awake, on the Forerunner 970:
+**hold UP (Menu) → Settings → Sensors & Accessories → Add New → Search All**.
+
+Tell me whether the T3 appears and what type Garmin calls it. **Don't pair it.**
+If you did, remove it afterwards (select it → **Remove**) so the watch doesn't
+hold the treadmill's single connection.
+
+## Part 5: Install the Garmin tools and build the watch app (once)
+
+1. Install **Visual Studio Code**: https://code.visualstudio.com
+2. Install the **Connect IQ SDK Manager**: https://developer.garmin.com/connect-iq/sdk/ → macOS download → open it → **sign in with your Garmin account**.
+   - **SDK** tab: download the latest SDK and click **Use as Current SDK**.
+   - **Devices** tab: search **Forerunner 970**, then download it.
+3. VS Code → Extensions (⌘⇧X) → search **Monkey C** → install the one published by **Garmin**.
+4. ⌘⇧P → **Monkey C: Verify Installation**.
+5. ⌘⇧P → **Monkey C: Generate a Developer Key**. Save it outside the project, e.g. `Documents/garmin/developer_key`. Never share or commit it.
+6. Get the code: on the GitHub repo page, **Code → Download ZIP**, then unzip it (folder `T32Zwift-main`).
+7. VS Code → **File → Open Folder…** → `T32Zwift-main/Garmin/T3GarminBridge`.
+8. **Compile and run the unit tests:** ⌘⇧P → **Monkey C: Run Tests**, then choose Forerunner 970. The simulator opens and runs 5 tests.
+   - **Expect compile errors the first time.** I couldn't compile the watch code in the cloud. Open **View → Problems** (and **Output**), copy everything, and send it to me. I'll fix the code; you download the ZIP again.
+9. **Build for the watch:** ⌘⇧P → **Monkey C: Build for Device** → Forerunner 970 → choose an output folder. You get **T3GarminBridge.prg**.
+10. **Copy it to the watch:**
+    - Quit **Garmin Express** if it's running.
+    - Install **OpenMTP** (https://openmtp.ganeshrvel.com); Macs need it to see newer Garmin watches.
+    - Connect the watch by USB, open OpenMTP, and on the device side open **GARMIN → APPS**. Drag **T3GarminBridge.prg** in.
+    - Unplug the watch.
+11. On the watch: from the watch face press **START**, then scroll the Activities & Apps list to **T3 Bridge**. If it's missing, go to the bottom of the list → **Add** / **Edit** and add it.
+
+Search "Monkey C" in the command palette if a command name differs slightly in your version.
+
+## Part 6: Test the watch app
+
+Watch buttons: **START** (top right) toggles km/mi · **hold UP** (middle left) opens the menu · **BACK** (bottom right) exits.
+
+**A. Demo (works anywhere).** Open T3 Bridge → hold UP → **Demo data**. A purple *DEMO DATA* label appears and values update every second. Hold UP → **Stop demo**.
+
+**B. Mac pretending to be the treadmill (checks the watch's Bluetooth without the T3).**
+1. Mac app → **Settings → Start simulated treadmill**. Status: *Advertising as "T3 SIM"*.
+2. Watch: open T3 Bridge (or hold UP → **Reconnect**). Expected: *Searching… → Connecting… → Subscribing… → Waiting for data → T3 SIM* in green, with pace updating.
+3. Then **Stop simulated treadmill and quit the Mac app.** Otherwise the watch may connect to *T3 SIM* instead of the real treadmill.
+
+**C. The real T3.** Do this after I've confirmed FTMS from your Part 2 capture.
+1. Zwift off (Bluetooth off on its device). Mac app quit.
+2. Wake the console. Stand next to it and open **T3 Bridge**.
+3. Expected status sequence: *Starting BLE… → Searching… → Connecting… → Subscribing… → Waiting for data →* the treadmill's name in **green**.
+4. Start the belt. Check pace and speed against the console.
+5. After 5 minutes, compare distance with the console.
+6. Hold UP → **Diagnostics**. Take a photo.
+7. Reconnection test: switch the console off and on (or step about 10 m away and come back). Expected: *NO DATA* (red) → *Reconnecting* → back to green on its own.
+8. Press **BACK** to exit (this releases the treadmill).
+
+Send me this:
 
 | Check | Result |
 |---|---|
@@ -80,29 +148,19 @@ Record and send back:
 | Packets ok / bad after 1 min | |
 | Speed matches console? | |
 | Distance after 5 min vs console | |
-| Behaviour after turning the console off and on | |
-| Any error text | |
+| Reconnects after console off/on? | |
+| Any error text (photo) | |
 
-If it fails: the Diagnostics screen text plus a photo is the most useful thing to send.
+## Part 7: Later (endurance)
 
-## 4. Watch app without the treadmill
+30- and 60-minute sessions with speed and incline changes. Compare final
+distance and time with the console (and with Zwift on another day). Note any
+drop-outs and whether reconnection recovers on its own.
 
-- **Demo mode:** menu → *Demo data*. Shows the simulated workout labelled DEMO DATA. Works in the Connect IQ simulator too.
-- **Simulated BLE treadmill:** Mac app → Settings → **Start simulated treadmill**. The Mac advertises as an FTMS treadmill named "T3 SIM"; start T3 Bridge on the watch and it should connect and stream. This tests the watch's BLE code end-to-end without the T3.
-
-## 5. Garmin unit tests (Connect IQ simulator)
+## Garmin unit tests from the command line (optional)
 
 ```bash
-monkeyc -d fr970 -f Garmin/T3GarminBridge/monkey.jungle -o /tmp/t3-test.prg -y developer_key.der --unit-test
-connectiq &                         # start the simulator
-monkeydo /tmp/t3-test.prg fr970 -t  # runs the (:test) functions
+monkeyc -d fr970 -f Garmin/T3GarminBridge/monkey.jungle -o /tmp/t3-test.prg -y ~/Documents/garmin/developer_key --unit-test
+connectiq &
+monkeydo /tmp/t3-test.prg fr970 -t
 ```
-
-In VS Code, **Monkey C: Run Tests** does the same. All five tests should PASS,
-including `ftmsSharedFixtureVectors`, which checks the 19 shared FTMS vectors.
-
-## 6. Endurance (Phase 7)
-
-30-minute and 60-minute sessions with speed and incline changes. Compare final
-distance and time with the console and with Zwift; note any drop-outs and
-whether reconnects recover on their own.

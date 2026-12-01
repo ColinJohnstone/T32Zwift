@@ -76,6 +76,7 @@ final class AppModel: ObservableObject {
         stopSimulator()
         engine.reset()
         bluetooth.configuration.autoReconnect = defaults.bool(forKey: SettingsKey.autoReconnect)
+        bluetooth.configuration.inspectDevicesWithoutTreadmillData = true
         bluetooth.subscribeToAllNotifying = defaults.bool(forKey: SettingsKey.subscribeToAll)
         bluetooth.connect(to: deviceID ?? rememberedDeviceID)
     }
@@ -147,6 +148,8 @@ final class AppModel: ObservableObject {
     func clearLog() {
         recorder.clear()
         events = []
+        // The log no longer contains simulated data, so exports need not be flagged.
+        if !simulatorRunning { usedSimulator = false }
     }
 
     private func refresh() {

@@ -11,6 +11,9 @@ public enum ConnectionState: Equatable, Codable, Sendable {
     case streaming
     /// Connected but no packet within the staleness window.
     case stale
+    /// Connected to a device WITHOUT Treadmill Data (0x2ACD): staying connected
+    /// and subscribed to everything so a proprietary protocol can be captured.
+    case inspecting
     case reconnecting(attempt: Int, delaySeconds: Double)
     case failed(reason: String)
 
@@ -25,6 +28,7 @@ public enum ConnectionState: Equatable, Codable, Sendable {
         case .waitingForData: return "Connected – waiting for data"
         case .streaming: return "Connected"
         case .stale: return "Connected – no recent data"
+        case .inspecting: return "Connected – inspecting (not a standard FTMS treadmill)"
         case let .reconnecting(attempt, delay): return "Reconnecting (attempt \(attempt), \(Int(delay)) s)"
         case let .failed(reason): return "Failed: \(reason)"
         }

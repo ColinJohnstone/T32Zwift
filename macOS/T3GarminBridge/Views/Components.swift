@@ -82,6 +82,7 @@ struct StatusPill: View {
         case .stale, .waitingForData, .reconnecting: return .orange
         case .failed, .bluetoothUnavailable: return .red
         case .scanning, .connecting, .discoveringServices, .subscribing: return .blue
+        case .inspecting: return .teal
         case .idle: return .gray
         }
     }

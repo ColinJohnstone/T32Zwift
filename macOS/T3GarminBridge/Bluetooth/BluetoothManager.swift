@@ -192,7 +192,7 @@ public final class BluetoothManager: NSObject, ObservableObject {
                     continue
                 }
                 let essential = [GATTUUID.treadmillData, GATTUUID.fitnessMachineStatus, GATTUUID.trainingStatus].contains(id)
-                if essential || subscribeToAllNotifying {
+                if essential || subscribeToAllNotifying || machine.state == .inspecting {
                     log(.subscribe, characteristic: id, message: "enabling notifications")
                     p.setNotifyValue(true, for: c)
                 }
