@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+  T3 Incline - Connect IQ DATA FIELD for the Forerunner 970.
+  Added to Garmin's native Treadmill / Indoor Run data screens. Reads the
+  treadmill incline from the Mac relay ("T3 Footpod") and records it to the FIT file.
+-->
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application id="a8ffca1a558d4871b2f3ae479bd932f1" type="datafield" name="@Strings.AppName" entry="T3InclineApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.1.0">
+        <iq:products>
+            <iq:product id="fr970"/>
+        </iq:products>
+        <iq:permissions>
+            <iq:uses-permission id="BluetoothLowEnergy"/>
+            <iq:uses-permission id="FitContributor"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

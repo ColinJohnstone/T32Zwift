@@ -22,6 +22,7 @@ discovery, diagnostics and protocol testing.
 | FR970 pairs the T3 natively | ❌ no | FR970 sensor search does not list it, so the Connect IQ app is needed |
 | **Mac → Garmin foot pod bridge** (no watch app) | ✅ **works** (v0.3.0, user-tested 2026-12-01) | Garmin's Treadmill activity records pace and distance; no incline; Mac must be on |
 | **Mac → Zwift FTMS relay** (same time as the watch) | ✅ built (v0.4.0), ⏳ needs Zwift test | Zwift on another device gets speed, distance and incline |
+| **"T3 Incline" Connect IQ data field** (incline in the native Treadmill screen) | ✅ written (v0.6.0), ⏳ **not yet compiled / tested** | Reads incline from the Mac relay; records it to the activity |
 | Forerunner 970 can connect to the T3 directly | ❓ **next test** | watch app v0.2.0 handles the T3's advertising and 31-byte packets |
 
 First hardware result (2026-11-30): the T3 is a standard FTMS treadmill, and the Mac

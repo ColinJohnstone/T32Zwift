@@ -1,0 +1,6 @@
+<fitContributions>
+    <!-- Field 0: treadmill incline, recorded once per second, charted in Garmin Connect. -->
+    <fitField id="0" displayInChart="true" sortOrder="0" precision="1"
+              chartTitle="@Strings.InclineChartTitle" dataLabel="@Strings.InclineLabel"
+              unitLabel="@Strings.InclineUnits" fillColor="#FF8C32" />
+</fitContributions>

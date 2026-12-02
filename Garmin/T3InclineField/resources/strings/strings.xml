@@ -1,0 +1,6 @@
+<strings>
+    <string id="AppName">T3 Incline</string>
+    <string id="InclineLabel">Incline</string>
+    <string id="InclineChartTitle">Treadmill Incline</string>
+    <string id="InclineUnits">%</string>
+</strings>

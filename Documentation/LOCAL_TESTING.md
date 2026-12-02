@@ -65,6 +65,31 @@ macOS owns the Bluetooth link, so two apps can use it at once.
 The order matters: if T3 Garmin Bridge connects first, Zwift may not find the
 treadmill, because Zwift probably only looks for devices that are advertising.
 
+## Incline on the watch: the "T3 Incline" data field (v0.6.0+)
+
+Garmin's Treadmill activity can't take incline from a sensor, so a small Connect IQ
+**data field** adds it. It's a tile inside the native Treadmill screen (not a separate
+app). It reads incline from the Mac relay and records it into the activity, where
+Garmin Connect charts it as "Treadmill Incline".
+
+Build it once with the Garmin tools (Part 5 has the install steps), the same way as the watch app:
+1. VS Code → **File → Open Folder** → `T32Zwift-main/Garmin/T3InclineField` (download a fresh ZIP first).
+2. **⌘⇧P → Monkey C: Build for Device → Forerunner 970**. This makes `T3InclineField.prg`.
+3. Copy it with OpenMTP to **GARMIN → APPS** on the watch.
+4. On the watch: start (or edit) the **Treadmill** activity → **hold UP → Treadmill Settings → Data Screens** → pick a screen → choose a field → **Connect IQ → T3 Incline**.
+
+Use it:
+1. Mac app 0.6.0+: connect to the treadmill and turn the relay on (as for the foot pod).
+2. Start Treadmill on the watch. The tile shows *BLE → Search → Link*, then the incline (e.g. `2.0%`). The relay card on the Mac shows *Incline field: connected*.
+
+Tile messages: `Search` = looking for "T3 Footpod"; `Link` = connecting; `Retry` = will try again in 5 s;
+`No data` = connected, but no update for 3 s.
+
+**Untested risk:** the watch is already connected to the Mac as a foot pod, and I
+don't know yet whether Garmin lets a data field use that same Mac at the same time.
+If the tile stays on `Search`/`Link`/`Retry`, tell me, and include whether the foot pod
+still works.
+
 ## Part 1: Get the Mac app running
 
 1. On your Mac, sign in to GitHub and open **https://github.com/ColinJohnstone/T32Zwift/actions**.

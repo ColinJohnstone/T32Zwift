@@ -242,6 +242,17 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(m.elapsedTimeSeconds, .measured(30))
     }
 
+    func testInclineBroadcastEncoding() throws {
+        let b = InclineBroadcast.encode(inclinePercent: -2.5, speedKmh: 9.65)
+        XCTAssertEqual(Hex.encode(b), "03E7FFC503") // flags 3, -25 = 0xFFE7, 965 = 0x03C5
+        let d = try InclineBroadcast.decode(b)
+        XCTAssertEqual(d.inclinePercent!, -2.5, accuracy: 1e-9)
+        XCTAssertEqual(d.speedKmh!, 9.65, accuracy: 1e-9)
+        let none = try InclineBroadcast.decode(InclineBroadcast.encode(inclinePercent: nil, speedKmh: 5))
+        XCTAssertNil(none.inclinePercent, "unknown incline is never sent as 0")
+        XCTAssertEqual(InclineBroadcast.serviceUUID.count, 36)
+    }
+
     func testCSVQuoting() {
         let events = [DiagnosticEvent(id: 7, timestamp: .t0, kind: .error, characteristic: "2ACD", hex: "00",
                                       message: "bad, \"quoted\"", decoded: nil)]

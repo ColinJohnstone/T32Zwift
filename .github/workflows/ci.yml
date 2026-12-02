@@ -38,7 +38,7 @@ jobs:
             echo "::error::CBPeripheral.writeValue call found - the app must stay read-only"; exit 1
           fi
           # The watch app may only write the CCCD 'enable notifications' value.
-          if grep -rn 'requestWrite(' Garmin/T3GarminBridge/source | grep -v 'requestWrite(\[0x01, 0x00\]b)'; then
+          if grep -rn 'requestWrite(' Garmin/*/source | grep -v 'requestWrite(\[0x01, 0x00\]b)'; then
             echo "::error::unexpected requestWrite in the Garmin app"; exit 1
           fi
           echo "read-only checks passed"

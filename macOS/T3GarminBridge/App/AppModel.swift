@@ -6,7 +6,7 @@ import T3Core
 import UniformTypeIdentifiers
 
 enum AppInfo {
-    static let version = "0.5.0"
+    static let version = "0.6.0"
 }
 
 enum SettingsKey {
@@ -172,6 +172,7 @@ final class AppModel: ObservableObject {
         // Forward live (non-stale) data only.
         if footPod.isRunning, !metrics.isStale, let speed = metrics.instantaneousSpeedKmh?.value {
             footPod.publish(speedKmh: speed, totalDistanceMeters: metrics.totalDistanceMeters?.value)
+            footPod.publishIncline(metrics.inclinePercent?.value, speedKmh: speed)
         }
         // Zwift relay: forward the treadmill's own record (incl. incline) unchanged.
         if footPod.relaysFTMS, let packet = try? TreadmillDataParser.parse(bytes), packet.hasAnyDataField {

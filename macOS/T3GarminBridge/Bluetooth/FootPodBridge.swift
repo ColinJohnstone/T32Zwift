@@ -27,6 +27,8 @@ public final class FootPodBridge: NSObject, ObservableObject {
     @Published public private(set) var subscriberCount = 0
     /// Apps (e.g. Zwift) subscribed to the FTMS relay.
     @Published public private(set) var ftmsSubscriberCount = 0
+    /// Garmin "T3 Incline" data fields subscribed to the incline channel.
+    @Published public private(set) var inclineSubscriberCount = 0
     @Published public private(set) var lastSentSpeedKmh: Double?
     @Published public private(set) var packetsSent = 0
 
@@ -38,6 +40,7 @@ public final class FootPodBridge: NSObject, ObservableObject {
     private var manager: CBPeripheralManager?
     private var rscMeasurement: CBMutableCharacteristic?
     private var ftmsData: CBMutableCharacteristic?
+    private var inclineData: CBMutableCharacteristic?
     private var ftmsCentrals: [CBCentral] = []
     private var featureBytes: [UInt8] = []
     private var pendingServices = 0
@@ -70,6 +73,8 @@ public final class FootPodBridge: NSObject, ObservableObject {
         manager = nil
         rscMeasurement = nil
         ftmsData = nil
+        inclineData = nil
+        inclineSubscriberCount = 0
         ftmsCentrals.removeAll()
         if let activity = sleepActivity {
             ProcessInfo.processInfo.endActivity(activity)
@@ -96,6 +101,13 @@ public final class FootPodBridge: NSObject, ObservableObject {
         }
     }
 
+    /// Incline channel for the Garmin data field: call once per real treadmill update.
+    public func publishIncline(_ inclinePercent: Double?, speedKmh: Double?) {
+        guard let manager, let inclineData, inclineSubscriberCount > 0 else { return }
+        _ = manager.updateValue(Data(InclineBroadcast.encode(inclinePercent: inclinePercent, speedKmh: speedKmh)),
+                                for: inclineData, onSubscribedCentrals: nil)
+    }
+
     /// FTMS relay: forward one decoded Treadmill Data record to subscribed apps,
     /// fragmented to each app's link size.
     public func relay(_ packet: TreadmillDataPacket) {
@@ -118,6 +130,7 @@ public final class FootPodBridge: NSObject, ObservableObject {
         if relaysFTMS {
             parts.append(ftmsSubscriberCount > 0 ? "Zwift: connected" : "Zwift: not connected")
         }
+        if inclineSubscriberCount > 0 { parts.append("Incline field: connected") }
         status = parts.joined(separator: " · ")
     }
 }
@@ -144,6 +157,16 @@ extension FootPodBridge: CBPeripheralManagerDelegate {
         rscMeasurement = measurement
         pendingServices = 1
         peripheral.add(rsc)
+
+        // Incline channel for the Garmin Connect IQ data field "T3 Incline".
+        let incline = CBMutableCharacteristic(
+            type: CBUUID(string: InclineBroadcast.characteristicUUID), properties: [.notify],
+            value: nil, permissions: [.readable])
+        let inclineService = CBMutableService(type: CBUUID(string: InclineBroadcast.serviceUUID), primary: true)
+        inclineService.characteristics = [incline]
+        inclineData = incline
+        pendingServices += 1
+        peripheral.add(inclineService)
 
         // FTMS relay (read-only: no Control Point)
         if relaysFTMS {
@@ -190,6 +213,9 @@ extension FootPodBridge: CBPeripheralManagerDelegate {
         case RunningSpeedCadence.measurementUUID:
             subscriberCount += 1
             onDiagnostic?("relay: watch subscribed to foot pod")
+        case InclineBroadcast.characteristicUUID:
+            inclineSubscriberCount += 1
+            onDiagnostic?("relay: Garmin incline field subscribed")
         case GATTUUID.treadmillData:
             if !ftmsCentrals.contains(where: { $0.identifier == central.identifier }) { ftmsCentrals.append(central) }
             ftmsSubscriberCount = ftmsCentrals.count
@@ -205,6 +231,9 @@ extension FootPodBridge: CBPeripheralManagerDelegate {
         case RunningSpeedCadence.measurementUUID:
             subscriberCount = max(0, subscriberCount - 1)
             onDiagnostic?("relay: watch unsubscribed")
+        case InclineBroadcast.characteristicUUID:
+            inclineSubscriberCount = max(0, inclineSubscriberCount - 1)
+            onDiagnostic?("relay: Garmin incline field unsubscribed")
         case GATTUUID.treadmillData:
             ftmsCentrals.removeAll { $0.identifier == central.identifier }
             ftmsSubscriberCount = ftmsCentrals.count
