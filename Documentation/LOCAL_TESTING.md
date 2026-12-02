@@ -52,10 +52,18 @@ device** (iPad, Apple TV, iPhone). It forwards the T3's own data, including incl
 2. In Zwift's pairing screen, under **Run speed**, pick **T3 Footpod** instead of the treadmill itself. The treadmill stays connected to the Mac only.
 3. The relay card shows *Watch: sending … · Zwift: connected*.
 
-If Zwift runs on **this Mac**, the relay can't reach it: a Mac cannot connect to
-its own Bluetooth broadcast. Instead, leave the relay's Zwift box unticked and pair
-Zwift with the treadmill directly. macOS can often share one treadmill connection
-between two apps on the same Mac.
+**Zwift on this same Mac (v0.5.0+)**
+
+The relay can't reach Zwift on the same Mac, because a Mac cannot connect to its
+own Bluetooth broadcast. Instead, both apps **share** the treadmill connection:
+macOS owns the Bluetooth link, so two apps can use it at once.
+1. Leave the relay's Zwift box **unticked**.
+2. Start **Zwift first** and pair the treadmill under **Run speed** as usual.
+3. Then, in T3 Garmin Bridge, click **Connect to treadmill**. Once Zwift is connected, the treadmill stops advertising, so the app finds it through the connection Zwift already holds. The Diagnostics log says *already connected by another app – sharing that connection*.
+4. Turn on the relay for the watch as usual.
+
+The order matters: if T3 Garmin Bridge connects first, Zwift may not find the
+treadmill, because Zwift probably only looks for devices that are advertising.
 
 ## Part 1: Get the Mac app running
 

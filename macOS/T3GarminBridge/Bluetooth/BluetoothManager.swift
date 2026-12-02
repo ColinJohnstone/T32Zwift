@@ -126,6 +126,9 @@ public final class BluetoothManager: NSObject, ObservableObject {
             case .startScan:
                 machineWantsScan = true
                 updateScanning()
+                // A treadmill already connected by another app on this Mac (e.g. Zwift)
+                // no longer advertises; pick up that shared connection instead.
+                DispatchQueue.main.async { [weak self] in self?.adoptTreadmillConnectedByAnotherApp() }
             case .stopScan:
                 machineWantsScan = false
                 updateScanning()
@@ -167,6 +170,29 @@ public final class BluetoothManager: NSObject, ObservableObject {
         if connectionState != machine.state {
             connectionState = machine.state
             log(.state, message: "state → \(machine.state.label)")
+        }
+    }
+
+    /// macOS shares one Bluetooth link between apps. If another app (e.g. Zwift on
+    /// this Mac) is already connected to an FTMS treadmill, the treadmill stops
+    /// advertising, so scanning cannot find it. `retrieveConnectedPeripherals`
+    /// can, and connecting to it simply joins the existing link.
+    private func adoptTreadmillConnectedByAnotherApp() {
+        guard machineWantsScan, central.state == .poweredOn else { return }
+        let connected = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: GATTUUID.fitnessMachine)])
+        for p in connected {
+            let id = p.identifier.uuidString
+            known[p.identifier] = p
+            if deviceRecords[id] == nil {
+                let now = Date()
+                deviceRecords[id] = DiscoveredDeviceRecord(
+                    id: id, name: p.name, rssi: -127, firstSeen: now, lastSeen: now,
+                    advertisement: AdvertisementRecord(localName: p.name, serviceUUIDs: [GATTUUID.fitnessMachine]))
+                publishDevices()
+            }
+            log(.scan, message: "FTMS treadmill already connected by another app: \(p.name ?? id) – sharing that connection")
+            apply(machine.handle(.discovered(deviceID: id, advertisesTreadmill: true)))
+            if !machineWantsScan { return } // the state machine has moved on to connecting
         }
     }
 
