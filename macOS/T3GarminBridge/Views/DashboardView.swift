@@ -6,6 +6,7 @@ struct DashboardView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var bluetooth: BluetoothManager
     @EnvironmentObject private var footPod: FootPodBridge
+    @AppStorage(SettingsKey.relayToZwift) private var relayToZwift = false
     @AppStorage(SettingsKey.speedUnit) private var speedUnit: SpeedUnit = .kmh
     @AppStorage(SettingsKey.distanceUnit) private var distanceUnit: DistanceUnit = .kilometers
 
@@ -78,19 +79,24 @@ struct DashboardView: View {
     }
 
     private var footPodCard: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: "figure.run")
                 .font(.title2)
                 .foregroundStyle(footPod.subscriberCount > 0 ? Color.green : Color.secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Send to Garmin as a foot pod").font(.headline)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Relay to Garmin (foot pod)" + (relayToZwift ? " and Zwift" : "")).font(.headline)
                 Text(footPod.isRunning ? footPod.status
-                     : "Pair “\(footPod.localName)” on the watch (Sensors → Add New → Foot Pod). Speed and distance only; no incline.")
+                     : "Pair “\(footPod.localName)” on the watch (Sensors → Add New → Foot Pod): speed and distance. "
+                       + "Zwift on another device can connect to “\(footPod.localName)” as a treadmill (speed, distance, incline).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("Also act as a treadmill for Zwift (on an iPad, Apple TV or phone)", isOn: $relayToZwift)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .onChange(of: relayToZwift) { _ in model.restartFootPodIfRunning() }
             }
             Spacer()
-            Toggle("Foot pod", isOn: Binding(
+            Toggle("Relay", isOn: Binding(
                 get: { footPod.isRunning },
                 set: { $0 ? model.startFootPod() : model.stopFootPod() }))
                 .toggleStyle(.switch)

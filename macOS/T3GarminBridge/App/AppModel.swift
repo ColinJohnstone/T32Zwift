@@ -6,7 +6,7 @@ import T3Core
 import UniformTypeIdentifiers
 
 enum AppInfo {
-    static let version = "0.3.0"
+    static let version = "0.4.0"
 }
 
 enum SettingsKey {
@@ -18,6 +18,7 @@ enum SettingsKey {
     static let rememberDevice = "rememberDevice"
     static let rememberedDeviceID = "rememberedDeviceID"
     static let exportAllScannedDevices = "exportAllScannedDevices"
+    static let relayToZwift = "relayToZwift"
 }
 
 /// Application state: wires the Bluetooth layer (or the simulator) into the
@@ -55,6 +56,7 @@ final class AppModel: ObservableObject {
             SettingsKey.subscribeToAll: true,
             SettingsKey.rememberDevice: true,
             SettingsKey.exportAllScannedDevices: false,
+            SettingsKey.relayToZwift: false,
         ])
         bluetooth.onTreadmillData = { [weak self] bytes, time in self?.ingest(bytes, at: time) }
         bluetooth.onDiagnostic = { [weak self] kind, characteristic, bytes, message in
@@ -92,7 +94,15 @@ final class AppModel: ObservableObject {
 
     func startFootPod() {
         peripheralSimulator.stop() // only one simulated peripheral at a time
-        footPod.start()
+        footPod.start(relayToZwift: defaults.bool(forKey: SettingsKey.relayToZwift),
+                      machineFeatures: bluetooth.features?.machineFeatures)
+    }
+
+    /// Applies a changed "relay to Zwift" choice by restarting the relay.
+    func restartFootPodIfRunning() {
+        guard footPod.isRunning else { return }
+        footPod.stop()
+        startFootPod()
     }
 
     func stopFootPod() {
@@ -162,6 +172,10 @@ final class AppModel: ObservableObject {
         // Forward live (non-stale) data only.
         if footPod.isRunning, !metrics.isStale, let speed = metrics.instantaneousSpeedKmh?.value {
             footPod.publish(speedKmh: speed, totalDistanceMeters: metrics.totalDistanceMeters?.value)
+        }
+        // Zwift relay: forward the treadmill's own record (incl. incline) unchanged.
+        if footPod.relaysFTMS, let packet = try? TreadmillDataParser.parse(bytes), packet.hasAnyDataField {
+            footPod.relay(packet)
         }
     }
 

@@ -44,6 +44,19 @@ Limits:
 
 If it doesn't pair, take a photo of the watch screen and copy the Mac app's Diagnostics log, then send both.
 
+**Zwift at the same time (v0.4.0+)**
+
+The same relay can also act as an FTMS treadmill for Zwift running on **another
+device** (iPad, Apple TV, iPhone). It forwards the T3's own data, including incline.
+1. On the Dashboard relay card, tick **Also act as a treadmill for Zwift**.
+2. In Zwift's pairing screen, under **Run speed**, pick **T3 Footpod** instead of the treadmill itself. The treadmill stays connected to the Mac only.
+3. The relay card shows *Watch: sending … · Zwift: connected*.
+
+If Zwift runs on **this Mac**, the relay can't reach it: a Mac cannot connect to
+its own Bluetooth broadcast. Instead, leave the relay's Zwift box unticked and pair
+Zwift with the treadmill directly. macOS can often share one treadmill connection
+between two apps on the same Mac.
+
 ## Part 1: Get the Mac app running
 
 1. On your Mac, sign in to GitHub and open **https://github.com/ColinJohnstone/T32Zwift/actions**.

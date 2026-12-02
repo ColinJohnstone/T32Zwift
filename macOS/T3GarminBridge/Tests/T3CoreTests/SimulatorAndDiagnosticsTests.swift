@@ -225,6 +225,23 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(RunningSpeedCadence.featureValue, [0x06, 0x00])
     }
 
+    func testZwiftRelayReproducesRealT3PacketsExactly() throws {
+        let original = bytes("BE17E10000000000000000FF7F00000000000100FFFFFF00141E00FF7F0000")
+        let packet = try TreadmillDataParser.parse(original)
+        // Large link (iPad / Apple TV): forwarded byte-for-byte.
+        XCTAssertEqual(TreadmillDataEncoder.encodeFragmented(packet, maxLength: 182), [original])
+        // Small link (20-byte notifications): split, nothing lost.
+        let fragments = TreadmillDataEncoder.encodeFragmented(packet, maxLength: 20)
+        XCTAssertGreaterThan(fragments.count, 1)
+        XCTAssertTrue(fragments.allSatisfy { $0.count <= 20 })
+        var engine = MetricsEngine()
+        for f in fragments { XCTAssertEqual(engine.ingest(raw: f, at: .t0), []) }
+        let m = engine.snapshot(at: .t0, connectionState: .streaming)
+        XCTAssertEqual(m.instantaneousSpeedKmh, .measured(2.25))
+        XCTAssertEqual(m.inclinePercent, .measured(0.0))
+        XCTAssertEqual(m.elapsedTimeSeconds, .measured(30))
+    }
+
     func testCSVQuoting() {
         let events = [DiagnosticEvent(id: 7, timestamp: .t0, kind: .error, characteristic: "2ACD", hex: "00",
                                       message: "bad, \"quoted\"", decoded: nil)]
