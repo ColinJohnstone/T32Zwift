@@ -94,8 +94,8 @@ class ConnectionManager {
     hidden var _timerKind = TIMER_NONE;
     hidden var _profileRegistered = false;
     hidden var _demo = null;
-    hidden var _seen = [];
-    hidden var _rejected = [];   // devices that turned out not to be FTMS treadmills
+    hidden var _seen as Array<BluetoothLowEnergy.ScanResult> = [];
+    hidden var _rejected as Array<BluetoothLowEnergy.ScanResult> = [];   // devices that turned out not to be FTMS treadmills
     hidden var _pendingResult = null;
 
     function initialize(metrics) {
@@ -192,13 +192,13 @@ class ConnectionManager {
         if (state != STATE_SCANNING) {
             return;
         }
-        var result = scanResults.next();
-        while (result != null) {
-            handleScanResult(result);
+        var next = scanResults.next();
+        while (next != null) {
+            handleScanResult(next as BluetoothLowEnergy.ScanResult);
             if (state != STATE_SCANNING) {
                 return;
             }
-            result = scanResults.next();
+            next = scanResults.next();
         }
     }
 
@@ -268,7 +268,7 @@ class ConnectionManager {
         WatchUi.requestUpdate();
     }
 
-    hidden function handleScanResult(result) as Void {
+    hidden function handleScanResult(result as BluetoothLowEnergy.ScanResult) as Void {
         for (var i = 0; i < _rejected.size(); i++) {
             if (_rejected[i].isSameDevice(result)) {
                 return;
@@ -320,7 +320,7 @@ class ConnectionManager {
     // Why this scan result looks like a treadmill, or null. In order of strength:
     // FTMS UUID in the service list, FTMS service data / UUID in the raw
     // advertisement, then the T3's own signals (name "Treadmill", company 0x0330).
-    hidden function candidateReason(result) {
+    hidden function candidateReason(result as BluetoothLowEnergy.ScanResult) {
         var target = FtmsProfile.serviceUuid();
         var uuids = result.getServiceUuids();
         if (uuids != null) {

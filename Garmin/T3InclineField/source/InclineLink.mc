@@ -59,7 +59,7 @@ class InclineLink extends BluetoothLowEnergy.BleDelegate {
 
     hidden var _device = null;
     hidden var _deadline = 0;
-    hidden var _rejected = [];
+    hidden var _rejected as Array<BluetoothLowEnergy.ScanResult> = [];
     hidden var _pending = null;
 
     function initialize() {
@@ -172,8 +172,9 @@ class InclineLink extends BluetoothLowEnergy.BleDelegate {
         if (state != LINK_SCANNING) {
             return;
         }
-        var result = scanResults.next();
-        while (result != null) {
+        var next = scanResults.next();
+        while (next != null) {
+            var result = next as BluetoothLowEnergy.ScanResult;
             if (isRelay(result)) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
                 _pending = result;
@@ -189,11 +190,11 @@ class InclineLink extends BluetoothLowEnergy.BleDelegate {
                 }
                 return;
             }
-            result = scanResults.next();
+            next = scanResults.next();
         }
     }
 
-    hidden function isRelay(result) as Boolean {
+    hidden function isRelay(result as BluetoothLowEnergy.ScanResult) as Boolean {
         for (var i = 0; i < _rejected.size(); i++) {
             if (_rejected[i].isSameDevice(result)) {
                 return false;
